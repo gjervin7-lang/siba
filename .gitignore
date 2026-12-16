@@ -2,3 +2,5 @@ node_modules/
 data/
 *.db
 *.log
+# Impresiones de prueba (contienen nombres y firmas)
+*.pdf

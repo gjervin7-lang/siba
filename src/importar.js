@@ -52,7 +52,7 @@ function buscarEncabezado(ws) {
       const n = norm(valor(c));
       for (const [k, h] of Object.entries(COLS)) if (n === h && !map[k]) map[k] = col;
     });
-    if (map.numero && map.insumo && map.fecha) {
+    if (map.insumo && map.fecha && (map.numero || map.pante)) {
       // encabezados en dos filas combinadas: completa con la fila anterior
       if (mejor && mejor.fila === r - 1) for (const k in mejor.map) if (!map[k]) map[k] = mejor.map[k];
       mejor = { fila: r, map }; // se queda con el último encabezado válido
@@ -73,15 +73,33 @@ async function importarBitacora(buffer, { reemplazar = false } = {}) {
   const hojas = [wb.getWorksheet('BD_Bitacora'), ...wb.worksheets].filter(Boolean);
   let ws = null, enc = null;
   for (const h of hojas) { enc = buscarEncabezado(h); if (enc) { ws = h; break; } }
-  if (!ws) throw new Error('No encontré una hoja con los encabezados de la bitácora ("No. Boleta", "Fecha", "Insumo"…).');
+  if (!ws) throw new Error('No encontré una hoja con los encabezados de la bitácora ("Fecha", "Pante", "Insumo"…).');
 
+  // Si la bitácora no trae "No. Boleta", cada aplicación (misma fecha, pante y equipo) recibe su número automáticamente.
   const m = enc.map, ordenes = new Map(), avisos = [];
+  const porClave = db.prepare('SELECT numero FROM ordenes WHERE fecha=? AND pante IS ? AND equipo IS ?');
+  let siguiente = (db.prepare('SELECT max(numero) n FROM ordenes').get().n || 0) + 1, prev = null;
   for (let r = enc.fila + 1; r <= ws.rowCount; r++) {
     const row = ws.getRow(r), g = k => (m[k] ? valor(row.getCell(m[k])) : null);
-    const numero = num(g('numero')), insumo = txt(g('insumo'));
-    if (!numero || !insumo) continue;
+    const insumo = txt(g('insumo'));
+    if (!insumo) continue;
+    let numero = num(g('numero')), auto = null;
+    if (!numero) {
+      const f = fecha(g('fecha')), p = txt(g('pante'));
+      let eq = txt(g('equipo'));
+      if (!f) continue;
+      if (!eq && prev && prev.f === f && prev.p === p) eq = prev.eq; // filas de productos de la misma aplicación
+      const clave = `${f}|${p}|${eq}`;
+      if (prev && prev.clave === clave) numero = prev.numero;
+      else {
+        const ya = [...ordenes.values()].find(o => o.clave === clave);
+        numero = ya ? ya.numero : porClave.get(f, p, eq)?.numero || siguiente++;
+      }
+      prev = auto = { f, p, eq, clave, numero };
+    }
     let o = ordenes.get(numero);
-    if (!o) { o = { numero, items: [] }; ordenes.set(numero, o); }
+    if (!o) { o = { numero, items: [], clave: auto?.clave }; ordenes.set(numero, o); }
+    if (auto?.eq && !o.equipo) o.equipo = auto.eq;
     const set = (k, v) => { if (o[k] == null && v != null) o[k] = v; };
     set('fecha', fecha(g('fecha'))); set('pante', txt(g('pante'))); set('trabajo', txt(g('trabajo')));
     set('bombas', txt(g('bombas'))); set('equipo', txt(g('equipo'))); set('responsable', txt(g('responsable')));

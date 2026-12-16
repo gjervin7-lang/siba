@@ -1,5 +1,6 @@
 // Prepara la base de datos: crea el administrador y, si se indica, importa SIBA v4.
-//   node scripts/iniciar.js --admin admin --clave "unaClaveSegura" [--excel ruta/SIBA_v4.xlsm]
+//   node scripts/iniciar.js --admin admin --clave "unaClaveSegura" [--excel ruta/SIBA_v4.xlsm] [--con-boletas]
+// Con --excel se cargan solo pantes y personal. Las boletas anteriores no se migran salvo que se agregue --con-boletas.
 const fs = require('fs');
 const args = Object.fromEntries(process.argv.slice(2).join(' ').split('--').filter(Boolean).map(s => { const [k, ...v] = s.trim().split(' '); return [k, v.join(' ').replace(/^"|"$/g, '')]; }));
 const { db } = require('../src/db');
@@ -15,8 +16,10 @@ const { importarBitacora, importarCatalogos } = require('../src/importar');
   if (args.excel) {
     const buf = fs.readFileSync(args.excel);
     console.log('Catálogos:', await importarCatalogos(buf));
-    const r = await importarBitacora(buf, { reemplazar: true });
-    console.log('Bitácora:', { ...r, avisos: r.avisos.length });
-    r.avisos.slice(0, 10).forEach(a => console.log('  -', a));
+    if ('con-boletas' in args) {
+      const r = await importarBitacora(buf, { reemplazar: true });
+      console.log('Bitácora:', { ...r, avisos: r.avisos.length });
+      r.avisos.slice(0, 10).forEach(a => console.log('  -', a));
+    }
   }
 })().catch(e => { console.error(e.message); process.exit(1); });

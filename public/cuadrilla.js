@@ -8,7 +8,16 @@
     f.classList.toggle('manual', manual);
     f.querySelectorAll('.sin-manual input, .sin-manual select').forEach(e => (e.disabled = manual));
   };
-  f.addEventListener('change', e => { if (e.target.name === 'tipo') modo(); });
+  f.addEventListener('change', e => {
+    if (e.target.name !== 'tipo') return;
+    // Cuadrilla nueva: al elegir el equipo se precarga la última cuadrilla de ese tipo
+    if (f.getAttribute('action') === '/cuadrillas' && !f.dataset.tocado) {
+      location.href = '/cuadrillas/nueva?tipo=' + e.target.value + '&fecha=' + document.getElementById('fecha').value;
+      return;
+    }
+    modo();
+  });
+  f.addEventListener('input', e => { if (e.target.name !== 'tipo' && e.target.id !== 'fecha') f.dataset.tocado = '1'; });
   document.getElementById('add').onclick = () => {
     filas.append(tpl.content.cloneNode(true));
     modo();

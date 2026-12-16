@@ -57,11 +57,27 @@ app.get('/', LOGUEADO, (req, res) => {
   const cs = db.prepare(`SELECT c.*, (SELECT count(*) FROM miembros m WHERE m.cuadrilla_id=c.id) n,
      (SELECT count(*) FROM miembros m WHERE m.cuadrilla_id=c.id AND m.confirmado_en IS NOT NULL) f
      FROM cuadrillas c WHERE c.creado_por=? AND c.fecha>=date('now','localtime','-7 days') ORDER BY c.fecha DESC, c.id DESC`).all(req.user.id);
+  const deHoy = db.prepare(`SELECT c.id, c.tipo, (SELECT count(*) FROM miembros m WHERE m.cuadrilla_id=c.id) n,
+     (SELECT count(*) FROM miembros m WHERE m.cuadrilla_id=c.id AND m.confirmado_en IS NOT NULL) f FROM cuadrillas c WHERE c.fecha=? AND c.creado_por=?`).all(hoy(), req.user.id);
+  const apps = db.prepare('SELECT tipo, count(*) n FROM ordenes WHERE fecha=? GROUP BY tipo').all(hoy());
+  const botones = Object.entries(TIPOS).map(([k, t]) => {
+    const ya = deHoy.find(c => c.tipo === k), n = apps.find(a => a.tipo === k)?.n;
+    const plan = n ? `<small>${n} aplicación(es) programada(s) hoy</small>` : '';
+    if (ya) return `<a class="tipo-hoy hecho" href="/cuadrillas/${ya.id}/confirmar-rapido"><b>${h(t)}</b><span class="pill ${ya.f === ya.n ? 'p-ok' : 'p-w'}">${ya.f} de ${ya.n} confirmados</span>${plan}</a>`;
+    const base = ultimaCuadrilla(k, req.user.id);
+    return `<a class="tipo-hoy" href="/cuadrillas/nueva?tipo=${k}"><b>${h(t)}</b><span>${base ? `Igual que el ${fdate(base.fecha)} · ${base.n} personas` : 'Registrar por primera vez'}</span>${plan}</a>`;
+  }).join('');
   res.send(layout(req, 'Buenos días', `
-   <a class="btn acc grande" href="/cuadrillas/nueva">Registrar cuadrilla de hoy</a>
+   <section class="card"><h2>Cuadrillas de hoy</h2><p class="nota">Toque el tipo de equipo. La cuadrilla aparece como la última vez: solo quite a quien falte o cambie una bomba, y guarde.
+   Esa misma cuadrilla firma todas las aplicaciones del día con ese equipo.</p><div class="tipos-hoy">${botones}</div></section>
    <section class="card"><h2>Mis cuadrillas recientes</h2>${listaCuadrillas(cs)}</section>`,
-   { sub: 'Registre quién aplica hoy y pida a cada persona que confirme con su PIN.' }));
+   { sub: 'Un registro por la mañana, y las firmas aparecen en todas las boletas del día.' }));
 });
+
+function ultimaCuadrilla(tipo, usuarioId) {
+  return db.prepare(`SELECT c.id, c.fecha, (SELECT count(*) FROM miembros m WHERE m.cuadrilla_id=c.id) n FROM cuadrillas c
+    WHERE c.tipo=? ORDER BY (c.creado_por=?) DESC, c.fecha DESC, c.id DESC LIMIT 1`).get(tipo, usuarioId);
+}
 
 function listaCuadrillas(cs) {
   if (!cs.length) return '<p class="nota">Todavía no hay cuadrillas registradas.</p>';
@@ -135,7 +151,17 @@ function leerCuadrilla(body) {
 }
 
 app.get('/cuadrillas/nueva', LOGUEADO, (req, res) => {
-  res.send(layout(req, 'Registrar cuadrilla', formCuadrilla(req, {}, []), { sub: 'Puestos, bombas y personas que aplican hoy.', scripts: ['/cuadrilla.js'] }));
+  const tipo = TIPOS[req.query.tipo] ? req.query.tipo : null;
+  const fecha = /^\d{4}-\d{2}-\d{2}$/.test(req.query.fecha || '') ? req.query.fecha : hoy();
+  if (tipo && req.user.rol !== 'admin') {
+    const ya = db.prepare('SELECT id FROM cuadrillas WHERE fecha=? AND tipo=? AND creado_por=?').get(fecha, tipo, req.user.id);
+    if (ya) return volver(res, `/cuadrillas/${ya.id}/confirmar-rapido`, 'ok', 'La cuadrilla de hoy ya estaba registrada.');
+  }
+  const base = tipo && ultimaCuadrilla(tipo, req.user.id);
+  const ps = new Set(personasActivas().map(p => p.id));
+  const ms = base ? db.prepare('SELECT puesto, bomba, persona_id FROM miembros WHERE cuadrilla_id=? ORDER BY pos').all(base.id).filter(m => ps.has(m.persona_id)) : [];
+  res.send(layout(req, 'Registrar cuadrilla', (base ? `<div class="msg ok">Precargada con la cuadrilla del ${fdate(base.fecha)}. Quite a quien no vino y guarde.</div>` : '') +
+    formCuadrilla(req, { tipo, fecha }, ms), { sub: 'Puestos, bombas y personas que aplican hoy.', scripts: ['/cuadrilla.js'] }));
 });
 app.post('/cuadrillas', LOGUEADO, (req, res) => {
   let d;
@@ -148,7 +174,7 @@ app.post('/cuadrillas', LOGUEADO, (req, res) => {
     return id;
   });
   log(req.user.id, 'crear cuadrilla', `${id} ${d.fecha} ${d.tipo}`);
-  volver(res, `/cuadrillas/${id}`, 'ok', 'Cuadrilla guardada. Ahora cada persona confirma con su PIN.');
+  res.redirect(`/cuadrillas/${id}/confirmar-rapido`);
 });
 
 function puedeVer(req, c) { return c && (req.user.rol === 'admin' || c.creado_por === req.user.id); }
@@ -194,21 +220,51 @@ app.get('/cuadrillas/:id', LOGUEADO, (req, res) => {
    { sub: 'Confirmación de participantes' }));
 });
 
-app.post('/cuadrillas/:id/confirmar', LOGUEADO, (req, res) => {
-  const c = db.prepare('SELECT * FROM cuadrillas WHERE id=?').get(+req.params.id);
-  if (!puedeVer(req, c)) return res.status(404).send('No encontrada');
-  const m = db.prepare('SELECT m.*, p.pin_hash, p.nombre FROM miembros m JOIN personas p ON p.id=m.persona_id WHERE m.id=? AND m.cuadrilla_id=?').get(+req.body.miembro, c.id);
-  const url = `/cuadrillas/${c.id}`;
-  if (!m) return volver(res, url, 'err', 'Persona no encontrada.');
-  if (m.confirmado_en) return volver(res, url, 'ok', `${m.nombre} ya había confirmado.`);
+// Devuelve { ok, msg }
+function confirmar(req, c, miembroId, pin) {
+  const m = db.prepare('SELECT m.*, p.pin_hash, p.nombre FROM miembros m JOIN personas p ON p.id=m.persona_id WHERE m.id=? AND m.cuadrilla_id=?').get(+miembroId, c.id);
+  if (!m) return { ok: false, msg: 'Persona no encontrada.' };
+  if (m.confirmado_en) return { ok: true, msg: `${m.nombre} ya había confirmado.` };
+  if (!m.pin_hash) return { ok: false, msg: `${m.nombre} no tiene PIN registrado. Pida al administrador que lo registre.` };
   const k = 'pin:' + m.persona_id;
-  if (A.bloqueado(k)) return volver(res, url, 'err', `PIN de ${m.nombre} bloqueado por 10 minutos tras varios intentos.`);
-  if (!A.verify(String(req.body.pin || ''), m.pin_hash)) { A.fallo(k); return volver(res, url, 'err', `PIN incorrecto para ${m.nombre}.`); }
+  if (A.bloqueado(k)) return { ok: false, msg: `PIN de ${m.nombre} bloqueado por 10 minutos tras varios intentos.` };
+  if (!A.verify(String(pin || ''), m.pin_hash)) { A.fallo(k); return { ok: false, msg: `PIN incorrecto para ${m.nombre}.` }; }
   A.exito(k);
   const f = db.prepare('SELECT id FROM firmas WHERE persona_id=? ORDER BY principal DESC, id DESC LIMIT 1').get(m.persona_id);
   db.prepare('UPDATE miembros SET confirmado_en=?, firma_id=? WHERE id=?').run(ahora(), f?.id ?? null, m.id);
   log(req.user.id, 'confirmación PIN', `cuadrilla ${c.id} persona ${m.persona_id}`);
-  volver(res, url, 'ok', `${m.nombre} confirmó.`);
+  return { ok: true, msg: `${m.nombre} confirmó.` };
+}
+app.post('/cuadrillas/:id/confirmar', LOGUEADO, (req, res) => {
+  const c = db.prepare('SELECT * FROM cuadrillas WHERE id=?').get(+req.params.id);
+  if (!puedeVer(req, c)) return res.status(404).send('No encontrada');
+  const r = confirmar(req, c, req.body.miembro, req.body.pin);
+  volver(res, `/cuadrillas/${c.id}`, r.ok ? 'ok' : 'err', r.msg);
+});
+app.post('/api/cuadrillas/:id/confirmar', LOGUEADO, (req, res) => {
+  const c = db.prepare('SELECT * FROM cuadrillas WHERE id=?').get(+req.params.id);
+  if (!puedeVer(req, c)) return res.status(404).json({ ok: false, msg: 'No encontrada' });
+  res.json(confirmar(req, c, req.body.miembro, req.body.pin));
+});
+// Pantalla para pasar el celular de mano en mano: nombre grande y teclado numérico
+app.get('/cuadrillas/:id/confirmar-rapido', LOGUEADO, (req, res) => {
+  const c = db.prepare('SELECT * FROM cuadrillas WHERE id=?').get(+req.params.id);
+  if (!puedeVer(req, c)) return res.status(404).send('No encontrada');
+  const ms = db.prepare(`SELECT m.id, m.puesto, m.bomba, p.nombre, m.confirmado_en IS NOT NULL c, p.pin_hash IS NOT NULL tp
+     FROM miembros m JOIN personas p ON p.id=m.persona_id WHERE m.cuadrilla_id=? ORDER BY m.pos`).all(c.id)
+    .map(m => ({ id: m.id, nombre: m.nombre, rol: m.puesto === 'Aplicador' ? (m.bomba ? 'Bomba ' + m.bomba : 'Aplicador') : m.puesto, c: !!m.c, tp: !!m.tp }));
+  res.send(layout(req, 'Confirmar participantes', `
+  <section class="card rapido" id="rapido" data-c="${c.id}">
+   <div class="prog"><i id="barra"></i></div><p class="nota" id="cuenta"></p>
+   <div id="turno"><p class="rol" id="rol"></p><p class="quien" id="quien"></p>
+    <div class="puntos" id="puntos" aria-live="polite"><i></i><i></i><i></i><i></i></div><p class="aviso" id="aviso" role="alert"></p>
+    <div class="teclado" id="teclado">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-n="${n}">${n}</button>`).join('')}
+     <button type="button" data-x="borrar" aria-label="Borrar">⌫</button><button type="button" data-n="0">0</button><button type="button" data-x="saltar">Saltar</button></div></div>
+   <div id="fin" hidden><p class="quien">Listo</p><p class="nota">Las firmas confirmadas aparecerán en todas las boletas de hoy con este equipo. Quien no confirmó queda en blanco para firmar a mano.</p></div>
+   <ol class="lista-conf" id="lista"></ol>
+  </section>
+  <script type="application/json" id="miembros">${JSON.stringify(ms).replace(/</g, '\\u003c')}</script>`,
+  { sub: `${h(TIPOS[c.tipo])} · ${fdate(c.fecha)}. Pase el celular a cada persona para que escriba su PIN.`, scripts: ['/confirmar.js'] }));
 });
 
 app.get('/cuadrillas/:id/editar', ADMIN, (req, res) => {

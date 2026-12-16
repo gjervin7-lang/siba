@@ -5,14 +5,17 @@ la **Orden de aplicación de insumos y fertilizantes (BPA-14)** y el **Listado d
 
 ## Cómo funciona
 
-1. **El caporal registra la cuadrilla temprano** (usuario *Caporal*: solo ingresa datos, no modifica):
-   fecha, tipo de equipo (*Bombas de motor / Maruyama*, *Mochilas Matabi* o *Fertilización manual*), caporal, mezclador
-   y el número de bomba de cada aplicador. En fertilización manual se omiten el mezclador y las bombas.
+1. **El caporal registra la cuadrilla una sola vez por la mañana** (usuario *Caporal*: solo ingresa datos, no modifica).
+   En su pantalla de inicio toca el tipo de equipo (*Bombas de motor / Maruyama*, *Mochilas Matabi* o *Fertilización manual*)
+   y la cuadrilla aparece **igual que la última vez**, con las mismas personas y bombas. Solo quita a quien faltó o cambia una bomba, y guarda.
+   La primera vez se llena completa. En fertilización manual se omiten el mezclador y las bombas.
    El administrador también puede registrar o corregir una cuadrilla en cualquier momento.
-2. **Cada persona confirma con su PIN** de 4 dígitos en el celular del caporal. Solo entonces su firma registrada aparece en la boleta.
+2. **Cada persona confirma con su PIN** en una pantalla con teclado grande: el celular pasa de mano en mano y avanza solo a la siguiente persona.
+   Esa confirmación vale para **todas las aplicaciones del día con ese equipo**: su firma registrada aparece en cada boleta, sin volver a digitar nada.
    Si alguien no confirma, su espacio se imprime en blanco para firmar a mano.
 3. **El administrador carga la bitácora** (archivo de Excel con la hoja `BD_Bitacora` o con los mismos encabezados).
-   Cada número de boleta se vuelve una orden y se vincula sola con la cuadrilla del **mismo día y tipo de equipo**.
+   Si la bitácora no trae «No. Boleta», el sistema numera cada aplicación (misma fecha, pante y equipo) de forma consecutiva.
+   Volver a subir el mismo archivo no duplica órdenes. Cada orden se vincula sola con la cuadrilla del **mismo día y tipo de equipo**.
    Si hay dos cuadrillas iguales ese día, o el equipo no se reconoce, se vincula a mano desde la orden.
 4. **Imprimir**: en «Órdenes» se marcan una o varias y se imprime la orden, la boleta de aplicadores o ambas.
    Para PDF, elija «Guardar como PDF» en el diálogo de impresión.
@@ -33,7 +36,8 @@ npm run iniciar -- --admin admin --clave "UnaClaveSegura" --excel "ruta/SIBA_v4.
 npm start
 ```
 
-Abra `http://localhost:3000`. El primer comando crea el administrador e importa pantes, personal y las boletas del Excel.
+Abra `http://localhost:3000`. El primer comando crea el administrador e importa los pantes y el personal del Excel.
+Las boletas anteriores **no** se migran: el sistema empieza desde cero (si algún día las necesita, agregue `--con-boletas`).
 La base de datos queda en `data/siba.db`: respáldela con frecuencia (es un solo archivo).
 
 Variables opcionales: `PORT` (puerto, por defecto 3000) y `SIBA_DB` (ruta de la base de datos).

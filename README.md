@@ -70,12 +70,72 @@ npm start
 
 Abra `http://localhost:3000`. El primer comando crea el administrador e importa los pantes y el personal del Excel.
 Las boletas anteriores **no** se migran: el sistema empieza desde cero (si algún día las necesita, agregue `--con-boletas`).
-La base de datos queda en `data/siba.db`: respáldela con frecuencia (es un solo archivo).
+La base de datos queda en `data/siba.db` (es un solo archivo, firmas incluidas). Respaldo manual: `npm run respaldo -- --destino carpeta`.
 
 Variables opcionales: `PORT` (puerto, por defecto 3000) y `SIBA_DB` (ruta de la base de datos).
 
-Para que los caporales entren desde el celular, el sistema debe estar en un servidor con dirección pública y **HTTPS**
-(por ejemplo, un VPS pequeño o Railway/Render con disco persistente).
+Para que los caporales entren desde el celular, el sistema debe estar en internet con **HTTPS**
+(la cámara para leer carnés QR solo funciona con HTTPS). Abajo, la instalación en una computadora de oficina.
+
+## Instalación en la computadora de oficina (Windows)
+
+La PC queda como servidor: SIBA arranca solo al encenderla, se respalda cada día en Google Drive
+y Cloudflare Tunnel la publica con HTTPS sin abrir puertos del router. Costo: solo el dominio (unos US$10 al año).
+
+**1. Programas**
+
+- Node.js 22 LTS desde nodejs.org (instalador de Windows, opciones por defecto).
+- Git para Windows desde git-scm.com (al clonar le pedirá iniciar sesión en GitHub, porque el repositorio es privado).
+- Google Drive para escritorio, con la cuenta de la empresa (para los respaldos).
+
+**2. El sistema** (en PowerShell, dentro de la carpeta donde quedará, por ejemplo `C:\SIBA`):
+
+```bash
+git clone https://github.com/gjervin7-lang/siba.git C:\SIBA
+```
+
+```bash
+cd C:\SIBA
+```
+
+```bash
+npm install
+```
+
+```bash
+npm run iniciar -- --admin admin --clave "UnaClaveSegura" --excel "C:\ruta\SIBA_v4.xlsm"
+```
+
+**3. Arranque automático y respaldo diario.** Abra PowerShell **como Administrador** en `C:\SIBA`:
+
+```bash
+powershell -ExecutionPolicy Bypass -File instalacion\instalar.ps1 -Respaldos "G:\Mi unidad\SIBA respaldos"
+```
+
+Crea dos tareas de Windows: «SIBA servidor» (al encender la PC, se reinicia sola si se detiene) y «SIBA respaldo»
+(cada día a las 12:30, mientras haya una sesión abierta en la PC; cambie la hora con `-HoraRespaldo "18:00"`). También evita que la PC se suspenda.
+Los respaldos se guardan 60 días. Los registros quedan en `logs\siba.log` y `logs\respaldo.log`.
+Pruebe en la misma PC: `http://localhost:3000`.
+
+**4. HTTPS con Cloudflare Tunnel**
+
+1. Cree una cuenta gratuita en cloudflare.com y compre ahí un dominio (por ejemplo `berrynatural-siba.com`),
+   o traslade uno que ya tengan.
+2. En Cloudflare: *Zero Trust → Networks → Tunnels → Create a tunnel* (tipo *Cloudflared*), nombre `siba`.
+3. Elija Windows: Cloudflare muestra un comando `cloudflared.exe service install <token>`.
+   Instale cloudflared como indica la página y ejecute ese comando en PowerShell como Administrador.
+4. En *Public Hostname*: subdominio `siba`, su dominio, servicio **HTTP** y URL `localhost:3000`.
+5. Listo: el sistema queda en `https://siba.su-dominio.com`. Ese es el enlace para los caporales
+   (en el celular, «Agregar a pantalla de inicio»).
+
+**Actualizar** a una versión nueva: en `C:\SIBA` ejecute `git pull` y `npm install`, luego reinicie la tarea
+«SIBA servidor» en el Programador de tareas (o reinicie la PC).
+
+**Restaurar un respaldo:** detenga la tarea «SIBA servidor», borre `data\siba.db`, `data\siba.db-wal` y `data\siba.db-shm`,
+copie el respaldo elegido como `data\siba.db` e inicie la tarea de nuevo.
+
+Si la PC se apaga o pierde internet, el sistema deja de estar disponible desde fuera, pero los caporales pueden seguir
+registrando en el celular: los datos se envían cuando el servidor vuelve.
 
 ## Primeros pasos después de instalar
 
@@ -111,4 +171,6 @@ src/importar.js  lectura de la bitácora y catálogos de Excel
 src/imprimir.js  hojas de impresión (BPA-14 y listado de firmas)
 public/          estilos, imágenes del formato, limpieza de firmas
 scripts/iniciar.js  crear administrador e importar SIBA v4
+scripts/respaldo.js respaldo de la base de datos (conserva 60 días)
+instalacion/        arranque automático y respaldo diario en Windows
 ```

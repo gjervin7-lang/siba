@@ -5,7 +5,8 @@
   "main": "src/server.js",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning src/server.js",
-    "iniciar": "node --disable-warning=ExperimentalWarning scripts/iniciar.js"
+    "iniciar": "node --disable-warning=ExperimentalWarning scripts/iniciar.js",
+    "respaldo": "node --disable-warning=ExperimentalWarning scripts/respaldo.js"
   },
   "author": "",
   "license": "ISC",

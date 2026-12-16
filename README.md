@@ -33,6 +33,17 @@ El caporal usa la página **/campo** (es su pantalla de inicio). Se puede agrega
 - La sesión del caporal dura 30 días en su teléfono, para que no tenga que ingresar en campo.
 - Requiere HTTPS en el servidor (el modo sin señal de los navegadores solo funciona con HTTPS o en `localhost`).
 
+## Formas de confirmar a los aplicadores
+
+- **PIN de 4 dígitos** en el teclado de la pantalla de confirmación.
+- **Carné QR**: en la misma pantalla, «Escanear carnés QR» abre la cámara y se escanean los carnés uno tras otro, en cualquier orden.
+  Los carnés se imprimen en «Personal y firmas → Imprimir carnés QR» (8 por hoja carta, tamaño tarjeta; imprima en cartulina y plastifique).
+  Si un carné se pierde, en la ficha de la persona use «Carné perdido: generar uno nuevo»: el anterior deja de funcionar.
+  Funciona sin señal: el teléfono reconoce el carné por una huella del código (no guarda el código) y el servidor lo verifica al enviarse.
+- **Días pendientes**: al confirmar (con PIN o carné), la persona ve «También confirma: …» con los días anteriores, hasta 31,
+  en que aparece en una cuadrilla de ese caporal sin confirmar. Quedan confirmados todos con un solo PIN o una sola lectura del carné.
+  Para ponerse al día con días atrasados: registre las cuadrillas de esos días (vienen precargadas) y confirme una sola vez.
+
 ## Días anteriores (registros que estaban en papel)
 
 - En la pantalla de campo, el campo **«Día de la aplicación»** permite elegir cualquier fecha pasada; no hay botones extra.

@@ -1,6 +1,6 @@
 // Importa la bitácora de aplicaciones (formato de la hoja BD_Bitacora) y los catálogos de SIBA v4.
 const ExcelJS = require('exceljs');
-const { db, tx, tipoDeEquipo, autoVincular } = require('./db');
+const { db, tx, tipoDeEquipo, autoVincular, nuevoQr } = require('./db');
 
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
@@ -147,7 +147,7 @@ async function importarCatalogos(buffer) {
   const wb = await leerLibro(buffer);
   const res = { pantes: 0, personas: 0 };
   const insP = db.prepare('INSERT INTO pantes(codigo,area,empresa) VALUES(?,?,?) ON CONFLICT(codigo) DO UPDATE SET area=excluded.area, empresa=excluded.empresa');
-  const insPer = db.prepare('INSERT OR IGNORE INTO personas(nombre,puesto) VALUES(?,?)');
+  const insPer = db.prepare('INSERT OR IGNORE INTO personas(nombre,puesto,qr_token) VALUES(?,?,?)');
   const personas = new Map();
   const add = (n, puesto) => { n = txt(n); if (n && isNaN(+n) && !/^(caporal|mezclador|ayudante caporal|nombre)/i.test(n) && !personas.has(norm(n))) personas.set(norm(n), [n.replace(/\s+/g, ' '), puesto]); };
   tx(() => {
@@ -163,7 +163,7 @@ async function importarCatalogos(buffer) {
       const row = base.getRow(r), b = valor(row.getCell(10));
       add(valor(row.getCell(11)), b === 'Caporal' ? 'Caporal' : b === 'Mezclador' ? 'Mezclador' : 'Aplicador');
     }
-    for (const [nombre, puesto] of personas.values()) if (insPer.run(nombre, puesto).changes) res.personas++;
+    for (const [nombre, puesto] of personas.values()) if (insPer.run(nombre, puesto, nuevoQr()).changes) res.personas++;
   });
   return res;
 }

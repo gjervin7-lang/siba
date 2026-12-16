@@ -2,7 +2,8 @@ const express = require('express');
 const crypto = require('crypto');
 const multer = require('multer');
 const path = require('path');
-const { db, cfg, tx, log, TIPOS, autoVincular } = require('./db');
+const { db, cfg, tx, log, TIPOS, autoVincular, nuevoQr, huellaQr } = require('./db');
+const QRCode = require('qrcode');
 const A = require('./auth');
 const { importarBitacora } = require('./importar');
 const { paginaImpresion, cargarOrden, bombasDe } = require('./imprimir');
@@ -223,19 +224,39 @@ app.get('/cuadrillas/:id', LOGUEADO, (req, res) => {
 });
 
 // Devuelve { ok, msg }
-function confirmar(req, c, miembroId, pin, en = null) {
-  const m = db.prepare('SELECT m.*, p.pin_hash, p.nombre FROM miembros m JOIN personas p ON p.id=m.persona_id WHERE m.id=? AND m.cuadrilla_id=?').get(+miembroId, c.id);
+// Confirma a una persona con su PIN o con su carné QR. `extra`: otros días pendientes de la misma persona
+// que se le mostraron en pantalla ([{uid,pos}]) y que quedan confirmados con el mismo PIN o carné.
+// Devuelve { ok, msg, dias }
+function confirmar(req, c, miembroId, cred, en = null, extra = []) {
+  if (typeof cred !== 'object' || cred === null) cred = { pin: cred };
+  const m = db.prepare('SELECT m.*, p.pin_hash, p.qr_token, p.nombre FROM miembros m JOIN personas p ON p.id=m.persona_id WHERE m.id=? AND m.cuadrilla_id=?').get(+miembroId, c.id);
   if (!m) return { ok: false, msg: 'Persona no encontrada.' };
-  if (m.confirmado_en) return { ok: true, msg: `${m.nombre} ya había confirmado.` };
-  if (!m.pin_hash) return { ok: false, msg: `${m.nombre} no tiene PIN registrado. Pida al administrador que lo registre.` };
   const k = 'pin:' + m.persona_id;
-  if (A.bloqueado(k)) return { ok: false, msg: `PIN de ${m.nombre} bloqueado por 10 minutos tras varios intentos.` };
-  if (!A.verify(String(pin || ''), m.pin_hash)) { A.fallo(k); return { ok: false, msg: `PIN incorrecto para ${m.nombre}.` }; }
+  if (A.bloqueado(k)) return { ok: false, msg: `${m.nombre} está bloqueado por 10 minutos tras varios intentos fallidos.` };
+  let metodo;
+  if (cred.qr) {
+    if (!m.qr_token || String(cred.qr).replace(/^SIBA:/, '') !== m.qr_token) { A.fallo(k); return { ok: false, msg: `El carné no corresponde a ${m.nombre}, o es un carné anterior que ya no vale.` }; }
+    metodo = 'carné QR';
+  } else {
+    if (!m.pin_hash) return { ok: false, msg: `${m.nombre} no tiene PIN registrado. Use su carné o pida al administrador que registre el PIN.` };
+    if (!A.verify(String(cred.pin || ''), m.pin_hash)) { A.fallo(k); return { ok: false, msg: `PIN incorrecto para ${m.nombre}.` }; }
+    metodo = 'PIN';
+  }
   A.exito(k);
   const f = db.prepare('SELECT id FROM firmas WHERE persona_id=? ORDER BY principal DESC, id DESC LIMIT 1').get(m.persona_id);
-  db.prepare('UPDATE miembros SET confirmado_en=?, firma_id=?, recibido_en=? WHERE id=?').run(en || ahora(), f?.id ?? null, en ? ahora() : null, m.id);
-  log(req.user.id, 'confirmación PIN', `cuadrilla ${c.id} persona ${m.persona_id}`);
-  return { ok: true, msg: `${m.nombre} confirmó.` };
+  const set = db.prepare('UPDATE miembros SET confirmado_en=?, firma_id=?, recibido_en=? WHERE id=? AND confirmado_en IS NULL');
+  const objetivo = [m.id];
+  for (const x of (Array.isArray(extra) ? extra.slice(0, 62) : [])) {
+    const c2 = db.prepare('SELECT * FROM cuadrillas WHERE cliente_uid=?').get(String(x.uid));
+    if (!puedeVer(req, c2)) continue;
+    const m2 = db.prepare('SELECT id FROM miembros WHERE cuadrilla_id=? AND pos=? AND persona_id=?').get(c2.id, +x.pos, m.persona_id);
+    if (m2) objetivo.push(m2.id);
+  }
+  let dias = 0;
+  tx(() => { for (const id of objetivo) dias += Number(set.run(en || ahora(), f?.id ?? null, en ? ahora() : null, id).changes); });
+  log(req.user.id, 'confirmación ' + metodo, `cuadrilla ${c.id} persona ${m.persona_id} (${dias} día/s)`);
+  if (!dias) return { ok: true, msg: `${m.nombre} ya había confirmado.`, dias };
+  return { ok: true, msg: `${m.nombre} confirmó${dias > 1 ? ` ${dias} días` : ''}.`, dias };
 }
 app.post('/cuadrillas/:id/confirmar', LOGUEADO, (req, res) => {
   const c = db.prepare('SELECT * FROM cuadrillas WHERE id=?').get(+req.params.id);
@@ -314,7 +335,8 @@ function datosCampo(user) {
   return {
     usuario: { id: user.id, nombre: user.nombre, rol: user.rol, persona_id: user.persona_id },
     hoy: hoy(), tipos: TIPOS,
-    personas: db.prepare('SELECT id, nombre, puesto, pin_hash IS NOT NULL tp FROM personas WHERE activo=1 ORDER BY nombre').all().map(p => ({ ...p, tp: !!p.tp })),
+    personas: db.prepare('SELECT id, nombre, puesto, pin_hash IS NOT NULL tp, qr_token FROM personas WHERE activo=1 ORDER BY nombre').all()
+      .map(({ qr_token, ...p }) => ({ ...p, tp: !!p.tp, qr: huellaQr(qr_token) })),
     cuadrillas: cs.map(c => ({ uid: c.uid, fecha: c.fecha, tipo: c.tipo, nota: c.nota, miembros: mq.all(c.id).map(m => ({ ...m, c: !!m.c })) })),
   };
 }
@@ -347,8 +369,8 @@ app.post('/api/campo/sincronizar', LOGUEADO, (req, res) => {
         if (!m) throw new Error('La persona ya no está en la cuadrilla.');
         // Hora real de la confirmación (la del teléfono si se hizo sin señal), nunca en el futuro
         const en = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(op.en || '') && op.en <= ahora() ? op.en : ahora();
-        const r = confirmar(req, c, m.id, op.pin, en);
-        resultados.push({ id: op.id, ok: r.ok, msg: r.msg });
+        const r = confirmar(req, c, m.id, op.qr ? { qr: op.qr } : { pin: op.pin }, en, op.extra);
+        resultados.push({ id: op.id, ok: r.ok, msg: r.msg, dias: r.dias });
       } else resultados.push({ id: op.id, ok: false, msg: 'Operación desconocida' });
     } catch (e) { resultados.push({ id: op.id, ok: false, msg: e.message }); }
   }
@@ -458,7 +480,7 @@ app.post('/importar', ADMIN, upload.single('archivo'), async (req, res) => {
 app.get('/personal', ADMIN, (req, res) => {
   const ps = db.prepare(`SELECT p.*, (SELECT count(*) FROM firmas f WHERE f.persona_id=p.id) nf FROM personas p ORDER BY p.activo DESC, p.nombre`).all();
   res.send(layout(req, 'Personal y firmas', `
-  <div class="row izq"><a class="btn sec" href="/personal/firmas-lote">Subir varias firmas a la vez</a></div>
+  <div class="row izq"><a class="btn sec" href="/personal/firmas-lote">Subir varias firmas a la vez</a><a class="btn sec" href="/personal/carnes">Imprimir carnés QR</a></div>
   <form method="post" action="/personal" class="card filtro"><label class="crece">Nombre completo<input name="nombre" id="p-nombre" required maxlength="80"></label>
    <label>Puesto habitual<select name="puesto" id="p-puesto"><option>Aplicador</option><option>Mezclador</option><option>Caporal</option></select></label>
    <button class="btn acc">Agregar persona</button></form>
@@ -471,7 +493,7 @@ app.post('/personal', ADMIN, (req, res) => {
   const nombre = String(req.body.nombre || '').trim().replace(/\s+/g, ' ');
   const puesto = ['Aplicador', 'Mezclador', 'Caporal'].includes(req.body.puesto) ? req.body.puesto : 'Aplicador';
   if (!nombre) return volver(res, '/personal', 'err', 'Escriba el nombre.');
-  try { const r = db.prepare('INSERT INTO personas(nombre,puesto) VALUES(?,?)').run(nombre, puesto); res.redirect('/personal/' + r.lastInsertRowid); }
+  try { const r = db.prepare('INSERT INTO personas(nombre,puesto,qr_token) VALUES(?,?,?)').run(nombre, puesto, nuevoQr()); res.redirect('/personal/' + r.lastInsertRowid); }
   catch { volver(res, '/personal', 'err', 'Ya existe una persona con ese nombre.'); }
 });
 app.get('/personal/firmas-lote', ADMIN, (req, res) => {
@@ -479,6 +501,24 @@ app.get('/personal/firmas-lote', ADMIN, (req, res) => {
    <p>Seleccione todas las imágenes de una vez. Cada archivo debe llamarse con el <b>nombre completo</b> de la persona, tal como aparece en «Personal», seguido de un número: por ejemplo <code>Juan Pérez 1.jpg</code> y <code>Juan Pérez 2.jpg</code>.</p>
    <label>Imágenes<input type="file" id="lote" accept="image/*" multiple></label>
    <div id="res" class="lote"></div></section>`, { scripts: ['/firma.js'] }));
+});
+// Carnés QR para imprimir (tamaño tarjeta, 8 por hoja carta)
+app.get('/personal/carnes', ADMIN, async (req, res) => {
+  const ids = [].concat(req.query.ids || []).flatMap(s => String(s).split(',')).map(Number).filter(Boolean);
+  const ps = db.prepare('SELECT id, nombre, puesto, qr_token FROM personas WHERE activo=1 ORDER BY nombre').all().filter(p => !ids.length || ids.includes(p.id));
+  const c = cfg();
+  const carnes = await Promise.all(ps.map(async p => `<div class="carne"><div class="cab"><img src="/img/logo.jpeg" alt=""><span>${h(c.empresa_boleta)}</span></div>
+    <div class="cuerpo"><div class="qr">${await QRCode.toString('SIBA:' + p.qr_token, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' })}</div>
+    <div><b>${h(p.nombre)}</b><span>${h(p.puesto)}</span><small>Carné de aplicador. Personal e intransferible: preséntelo al caporal al inicio de labores.</small></div></div></div>`));
+  log(req.user.id, 'imprimir carnés', ps.map(p => p.id).join(','));
+  res.send(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Carnés QR</title><link rel="stylesheet" href="/carnes.css"></head><body>
+  <div class="barra"><button onclick="print()">Imprimir</button><a href="/personal">Volver</a><span>${ps.length} carné(s). Imprima en cartulina y plastifique.</span></div>
+  <div class="hoja">${carnes.join('')}</div></body></html>`);
+});
+app.post('/personal/:id/qr', ADMIN, (req, res) => {
+  db.prepare('UPDATE personas SET qr_token=? WHERE id=?').run(nuevoQr(), +req.params.id);
+  log(req.user.id, 'reemplazar carné QR', req.params.id);
+  volver(res, `/personal/${+req.params.id}`, 'ok', 'Se generó un carné nuevo. El carné anterior ya no sirve: imprima el nuevo.');
 });
 app.get('/personal/:id', ADMIN, (req, res) => {
   const p = db.prepare('SELECT * FROM personas WHERE id=?').get(+req.params.id);
@@ -492,6 +532,11 @@ app.get('/personal/:id', ADMIN, (req, res) => {
    <label>Estado<select name="activo" id="e-activo"><option value="1"${p.activo ? ' selected' : ''}>Activo</option><option value="0"${p.activo ? '' : ' selected'}>Inactivo</option></select></label>
   </div><p class="nota">La persona debe elegir su PIN en privado. Con él confirma cada mañana que participa en la aplicación.</p>
   <div class="row izq"><button class="btn acc">Guardar</button></div></form>
+  <section class="card"><h2>Carné QR</h2>
+   <p class="nota">El caporal escanea este carné con la cámara del teléfono para confirmar a la persona. Si se pierde, genere uno nuevo: el anterior deja de funcionar.</p>
+   <div class="row izq"><a class="btn sec" href="/personal/carnes?ids=${p.id}">Imprimir carné</a>
+    <form method="post" action="/personal/${p.id}/qr" onsubmit="return confirm('¿Reemplazar el carné? El actual dejará de funcionar.')"><button class="btn sec peligro">Carné perdido: generar uno nuevo</button></form></div>
+  </section>
   <section class="card"><h2>Firmas registradas</h2>
    <div class="firmas">${fs.map(f => `<div class="firma-c"><img src="/firmas/${f.id}.png" alt="Firma">
     <div class="row izq">${f.principal ? '<span class="pill p-ok">Se usa en las boletas</span>' : `<form method="post" action="/firmas/${f.id}/principal"><button class="btn sec">Usar esta</button></form>`}

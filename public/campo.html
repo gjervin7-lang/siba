@@ -53,13 +53,24 @@
  <section id="v-conf" class="card rapido" hidden>
   <div class="prog"><i id="barra"></i></div><p class="nota" id="cuenta"></p>
   <div id="turno"><p class="rol" id="rol"></p><p class="quien" id="quien"></p>
+   <p class="extra" id="extra" hidden></p>
    <div class="puntos" id="puntos" aria-live="polite"><i></i><i></i><i></i><i></i></div><p class="aviso" id="aviso" role="alert"></p>
    <div class="teclado" id="teclado"></div></div>
+  <div class="row centro"><button type="button" class="btn" id="escanear">Escanear carnés QR</button></div>
   <div id="fin" hidden><p class="quien">Listo</p><p class="nota" id="fin-nota"></p></div>
   <ol class="lista-conf" id="lista"></ol>
   <div class="row"><button type="button" class="btn sec" id="volver">Volver al inicio</button></div>
  </section>
 </main>
+<div class="modal" id="lector" hidden role="dialog" aria-modal="true" aria-label="Escanear carnés">
+ <div class="lector-caja">
+  <video id="video" playsinline muted></video>
+  <p class="lector-msg" id="lector-msg" role="status">Apunte la cámara al código del carné</p>
+  <p class="nota" id="lector-cuenta"></p>
+  <div class="row centro"><button type="button" class="btn acc" id="lector-fin">Terminar</button></div>
+ </div>
+</div>
+<script src="/vendor/jsQR.js"></script>
 <script src="/campo.js"></script>
 </body>
 </html>

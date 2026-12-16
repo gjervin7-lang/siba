@@ -1,6 +1,6 @@
 // Guarda la app de campo en el teléfono para abrirla sin señal. Los datos viajan por /api y no se guardan aquí.
-const CACHE = 'siba-campo-v1';
-const ARCHIVOS = ['/campo', '/campo.js', '/app.css', '/manifest.webmanifest', '/img/icono.png'];
+const CACHE = 'siba-campo-v2';
+const ARCHIVOS = ['/campo', '/campo.js', '/app.css', '/manifest.webmanifest', '/img/icono.png', '/vendor/jsQR.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

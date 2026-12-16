@@ -111,7 +111,12 @@ CREATE INDEX IF NOT EXISTS ix_cuadrillas_fecha ON cuadrillas(fecha, tipo);
 for (const sql of [
   'ALTER TABLE cuadrillas ADD COLUMN cliente_uid TEXT',          // id generado en el teléfono (sincronización sin señal)
   'ALTER TABLE miembros ADD COLUMN recibido_en TEXT',            // cuándo llegó al servidor una confirmación hecha sin señal
+  'ALTER TABLE personas ADD COLUMN qr_token TEXT',               // código secreto impreso en el carné QR
 ]) { try { db.exec(sql); } catch { /* ya existe */ } }
+// Cada persona tiene su código de carné; el teléfono solo conoce su huella (sha256), nunca el código
+const nuevoQr = () => require('crypto').randomBytes(16).toString('hex');
+const huellaQr = t => (t ? require('crypto').createHash('sha256').update('SIBA:' + t).digest('hex') : null);
+for (const p of db.prepare('SELECT id FROM personas WHERE qr_token IS NULL').all()) db.prepare('UPDATE personas SET qr_token=? WHERE id=?').run(nuevoQr(), p.id);
 db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_cuadrillas_uid ON cuadrillas(cliente_uid)');
 
 const DEFAULTS = {
@@ -158,4 +163,4 @@ function autoVincular() {
   return n;
 }
 
-module.exports = { db, cfg, tx, log, TIPOS, tipoDeEquipo, autoVincular };
+module.exports = { db, cfg, tx, log, TIPOS, tipoDeEquipo, autoVincular, nuevoQr, huellaQr };

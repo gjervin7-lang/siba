@@ -24,7 +24,10 @@
     const cs = (datos?.cuadrillas || []).map(c => ({ ...c, miembros: c.miembros.map(m => ({ ...m })) }));
     for (const op of miCola()) {
       if (op.tipo === 'cuadrilla' && !cs.some(c => c.uid === op.uid)) cs.unshift({ uid: op.uid, fecha: op.fecha, tipo: op.equipo, pend: true, miembros: miembrosDe(op) });
-      if (op.tipo === 'confirmar') { const m = cs.find(c => c.uid === op.uid)?.miembros.find(m => m.pos === op.pos); if (m && !m.c) m.c = 'pend'; }
+      if (op.tipo === 'confirmar') for (const x of [{ uid: op.uid, pos: op.pos }, ...(op.extra || [])]) {
+        const m = cs.find(c => c.uid === x.uid)?.miembros.find(m => m.pos === x.pos);
+        if (m && !m.c) m.c = 'pend';
+      }
     }
     return cs.sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0));
   }
@@ -37,6 +40,17 @@
   }
   const persona = id => datos.personas.find(p => p.id === id) || { nombre: 'Persona ' + id, tp: false };
   const rolDe = m => (m.puesto === 'Aplicador' ? (m.bomba ? 'Bomba ' + m.bomba : 'Aplicador') : m.puesto);
+  const restarDias = (f, n) => { const [y, m, d] = f.split('-').map(Number); const x = new Date(y, m - 1, d - n); return `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}`; };
+  // Otros días (hasta 31 hacia atrás) en que la misma persona aparece sin confirmar: se confirman con el mismo PIN o carné
+  function pendientesDe(personaId, c) {
+    const desde = restarDias(c.fecha, 31), out = [];
+    for (const o of cuadrillas()) {
+      if (o.uid === c.uid || o.fecha > c.fecha || o.fecha < desde) continue;
+      const m = o.miembros.find(m => m.persona_id === personaId && !m.c);
+      if (m) out.push({ uid: o.uid, pos: m.pos, fecha: o.fecha, rol: rolDe(m) });
+    }
+    return out;
+  }
 
   // ---------- Red y sincronización ----------
   function pintarRed() {
@@ -205,6 +219,9 @@
     conf.pin = ''; puntos(); $('aviso').textContent = '';
     $('turno').hidden = !conf.actual; $('fin').hidden = !!conf.actual;
     $('subtitulo').textContent = `${datos.tipos[c.tipo]} · ${fdate(c.fecha)}. Pase el teléfono a cada persona para que escriba su PIN.`;
+    conf.extra = conf.actual ? pendientesDe(conf.actual.persona_id, c) : [];
+    $('extra').hidden = !conf.extra.length;
+    $('extra').textContent = conf.extra.length ? 'También confirma: ' + conf.extra.map(x => `${fdate(x.fecha)} (${x.rol})`).join(', ') : '';
     if (conf.actual) { $('rol').textContent = rolDe(conf.actual); $('quien').textContent = persona(conf.actual.persona_id).nombre; }
     const pend = c.miembros.filter(m => m.c === 'pend').length;
     $('fin-nota').textContent = (pend ? `${pend} confirmación(es) guardada(s) en el teléfono; se verificarán y enviarán al tener señal. ` : '') +
@@ -225,7 +242,7 @@
   async function enviarPin() {
     conf.ocupado = true;
     const c = cuadrilla(), m = conf.actual;
-    const op = encolar({ tipo: 'confirmar', uid: c.uid, pos: m.pos, pin: conf.pin, en: ahora(), fecha: c.fecha });
+    const op = encolar({ tipo: 'confirmar', uid: c.uid, pos: m.pos, pin: conf.pin, en: ahora(), fecha: c.fecha, extra: conf.extra.map(({ uid, pos }) => ({ uid, pos })) });
     const res = await sincronizar();
     conf.ocupado = false;
     const r = res[op.id];
@@ -236,13 +253,65 @@
     siguiente();
   }
   function tecla(v) {
-    if (!conf?.actual || conf.ocupado || $('v-conf').hidden) return;
+    if (!conf?.actual || conf.ocupado || $('v-conf').hidden || !$('lector').hidden) return;
     if (v === 'borrar') { conf.pin = conf.pin.slice(0, -1); puntos(); return; }
     if (v === 'saltar') { conf.saltados.add(conf.actual.pos); siguiente(); return; }
     if (conf.pin.length < 4) { conf.pin += v; puntos(); $('aviso').textContent = ''; if (conf.pin.length === 4) enviarPin(); }
   }
   teclado.onclick = e => { const b = e.target.closest('button'); if (b) tecla(b.value); };
   addEventListener('keydown', e => { if (/^\d$/.test(e.key)) tecla(e.key); else if (e.key === 'Backspace') tecla('borrar'); });
+  // ---------- Lector de carnés QR ----------
+  const huella = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  let lector = null;
+  async function abrirLector() {
+    const msg = $('lector-msg');
+    $('lector').hidden = false; msg.textContent = 'Apunte la cámara al código del carné'; $('lector-cuenta').textContent = '';
+    if (!crypto.subtle || !navigator.mediaDevices?.getUserMedia) { msg.textContent = 'Este teléfono o navegador no permite usar la cámara aquí. Use el PIN.'; return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+      const v = $('video'); v.srcObject = stream; await v.play();
+      lector = { stream, cv: document.createElement('canvas'), ultimo: '', hasta: 0, n: 0, timer: null };
+      lector.timer = setInterval(leerCuadro, 180);
+    } catch { msg.textContent = 'No se pudo abrir la cámara. Revise el permiso de cámara del navegador, o use el PIN.'; }
+  }
+  function cerrarLector() {
+    if (lector) { clearInterval(lector.timer); lector.stream.getTracks().forEach(t => t.stop()); lector = null; }
+    $('lector').hidden = true; siguiente();
+  }
+  async function leerCuadro() {
+    const v = $('video');
+    if (!lector || lector.ocupado || v.readyState < 2) return;
+    const w = 480, hgt = Math.round((v.videoHeight / v.videoWidth) * w) || 360, cv = lector.cv;
+    cv.width = w; cv.height = hgt;
+    const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(v, 0, 0, w, hgt);
+    const r = jsQR(x.getImageData(0, 0, w, hgt).data, w, hgt, { inversionAttempts: 'dontInvert' });
+    if (!r || !r.data) return;
+    if (r.data === lector.ultimo && Date.now() < lector.hasta) return; // el mismo carné sigue frente a la cámara
+    lector.ultimo = r.data; lector.hasta = Date.now() + 3000;
+    lector.ocupado = true;
+    try { await codigoLeido(r.data); } finally { if (lector) lector.ocupado = false; }
+  }
+  async function codigoLeido(texto) {
+    const msg = $('lector-msg'), c = cuadrilla();
+    if (!/^SIBA:[0-9a-f]{32}$/.test(texto)) { msg.textContent = 'Ese código no es un carné de SIBA.'; return; }
+    const h = await huella(texto), p = datos.personas.find(p => p.qr === h);
+    if (!p) { msg.textContent = 'Carné no reconocido. Puede ser un carné reemplazado.'; return; }
+    const m = c.miembros.find(m => m.persona_id === p.id);
+    if (!m) { msg.textContent = `${p.nombre} no está en esta cuadrilla.`; return; }
+    const extra = pendientesDe(p.id, c);
+    if (m.c && !extra.length) { msg.textContent = `${p.nombre} ya estaba confirmado.`; return; }
+    const op = encolar({ tipo: 'confirmar', uid: c.uid, pos: m.pos, qr: texto, en: ahora(), fecha: c.fecha, extra: extra.map(({ uid, pos }) => ({ uid, pos })) });
+    if (navigator.vibrate) navigator.vibrate(80);
+    const res = await sincronizar(), r = res[op.id];
+    if (r && !r.ok) { avisos.pop(); guardar(K.avisos, avisos); msg.textContent = r.msg; return; }
+    lector.n++;
+    msg.textContent = `✓ ${p.nombre}${extra.length ? ` · ${extra.length + 1} días` : ''}${r ? '' : ' (guardado en el teléfono)'}`;
+    const n = c.miembros.length, ok = cuadrilla().miembros.filter(m => m.c).length;
+    $('lector-cuenta').textContent = `${ok} de ${n} confirmados en esta cuadrilla`;
+  }
+  $('escanear').onclick = abrirLector;
+  $('lector-fin').onclick = cerrarLector;
+
   $('volver').onclick = () => { $('subtitulo').textContent = 'Registre a la gente una vez por la mañana. Sus firmas aparecen en todas las aplicaciones de ese día.'; inicio(); };
   $('dia').onchange = inicio;
   $('f-salir').onsubmit = e => { if (miCola().length && !confirm('Hay registros sin enviar. Si sale, quedan guardados en este teléfono y se enviarán cuando vuelva a ingresar. ¿Salir?')) e.preventDefault(); };

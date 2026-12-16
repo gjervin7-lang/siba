@@ -1,0 +1,65 @@
+/* Hojas de impresión: imitan el formato de SIBA v4 */
+@page { size: letter portrait; margin: 10mm; }
+@page horizontal { size: letter landscape; margin: 8mm; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #e9e6e2; font: 11px/1.25 Calibri, Carlito, Arial, sans-serif; color: #000; }
+.barra { position: sticky; top: 0; display: flex; gap: 14px; align-items: center; padding: 10px 16px; background: #2b1630; color: #fff; z-index: 2; flex-wrap: wrap; }
+.barra button { background: #c2185b; color: #fff; border: 0; border-radius: 8px; padding: 10px 18px; font: 600 15px system-ui, sans-serif; cursor: pointer; }
+.barra a { color: #fff; font: 15px system-ui, sans-serif; }
+.barra span { font: 13px system-ui, sans-serif; opacity: .8; }
+.hoja { background: #fff; margin: 16px auto; padding: 8mm; box-shadow: 0 2px 10px #0002; position: relative; }
+.hoja.orden { width: 279mm; min-height: 216mm; page: horizontal; }
+.hoja.apl { width: 216mm; min-height: 279mm; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border: 1px solid #000; padding: 2px 4px; vertical-align: middle; }
+th { background: #b8cce4; font-weight: 700; }
+.c { text-align: center; }
+.ver { position: absolute; right: 8mm; bottom: 4mm; font-size: 10px; }
+
+/* Orden BPA-14 */
+.orden .enc td { border: 2px solid #000; height: 16mm; }
+.orden .logo { width: 30mm; border-right: 0 !important; } .orden .logo img { height: 12mm; }
+.orden .titulo { text-align: center; font-size: 19px; font-weight: 700; border-left: 0 !important; }
+.orden .reg { width: 26mm; text-align: center; font-size: 17px; font-weight: 700; }
+.orden .reg.az { background: #b8cce4; }
+.orden .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 35mm; margin: 4mm 0 3mm; }
+.orden .datos th { text-align: right; width: 34%; white-space: nowrap; font-size: 10.5px; }
+.orden .datos.der th { width: 55%; }
+.orden .datos td { text-align: center; font-size: 10.5px; }
+.orden .prod th { font-size: 11px; height: 13mm; }
+.orden .prod td { height: 12mm; font-size: 10.5px; }
+.orden .prod td.ia { font-size: 9.5px; }
+.orden .pie { display: grid; grid-template-columns: 52mm 1fr; gap: 8mm; margin-top: 3mm; }
+.orden .picto { width: 52mm; }
+.orden .lineas p { margin: 0 0 3.3mm; display: flex; gap: 6px; align-items: flex-end; font-size: 10.5px; }
+.orden .ln { flex: 1; border-bottom: 1px solid #000; min-height: 14px; text-align: center; }
+.orden .sep { margin-left: 18mm; }
+
+/* Listado de firmas de aplicadores */
+.apl h1 { font-size: 15px; text-align: center; margin: 2mm 0 1mm; }
+.apl .logo2 img { height: 11mm; }
+.apl .hd th { text-align: center; font-size: 10.5px; width: 22%; }
+.apl .hd td { font-size: 11.5px; }
+.apl .hd .nob { border: 0; }
+.apl .tipos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm 0; margin: 4mm 0; font-weight: 700; text-align: center; }
+.apl .box { display: inline-block; width: 22mm; height: 4.6mm; border-bottom: 1px solid #000; text-align: center; vertical-align: bottom; }
+.apl .epp-n { font-weight: 700; margin: 3mm 0; }
+.apl .lista th { height: 11mm; font-size: 11px; }
+.apl .lista td { height: 8.3mm; font-size: 11px; }
+.apl .firma { text-align: center; padding: 0 2px; position: relative; }
+.apl .firma img { max-height: 8.2mm; max-width: 80%; vertical-align: middle; }
+.apl .firma small { position: absolute; right: 2px; bottom: 1px; font-size: 7px; color: #555; }
+.apl .eppt { text-align: center; font-weight: 700; margin-top: 1.5mm; }
+.apl .epp { display: flex; justify-content: space-around; margin: 2mm 0; }
+.apl .epp img { height: 14mm; }
+.apl .obs { border-bottom: 1px solid #000; height: 7mm; padding-top: 3mm; }
+
+@media print {
+  body { background: #fff; }
+  .barra { display: none; }
+  .hoja { margin: 0; box-shadow: none; padding: 0; break-after: page; min-height: 0; overflow: hidden; }
+  .hoja.orden { width: auto; height: 199mm; min-height: 0; } .hoja.apl { width: auto; height: 258mm; min-height: 0; }
+  .hoja:last-of-type { break-after: auto; }
+  th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .ver { bottom: 0; right: 0; }
+}

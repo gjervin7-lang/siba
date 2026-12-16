@@ -1,0 +1,21 @@
+{
+  "name": "siba",
+  "version": "1.0.0",
+  "description": "Sistema de boletas de aplicación fitosanitaria",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "iniciar": "node --disable-warning=ExperimentalWarning scripts/iniciar.js"
+  },
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "express": "^4.22.3",
+    "multer": "^2.5.0"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "private": true
+}

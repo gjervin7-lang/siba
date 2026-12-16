@@ -1,156 +1,115 @@
 # SIBA · Sistema de boletas de aplicación fitosanitaria
 
-Aplicación web que reemplaza el libro de Excel SIBA v4. Con una sola carga de la bitácora salen, por cada número de boleta,
+Reemplaza el libro de Excel SIBA v4. Con una sola carga de la bitácora salen, por cada número de boleta,
 la **Orden de aplicación de insumos y fertilizantes (BPA-14)** y el **Listado de firmas de aplicadores**, con el mismo diseño del Excel.
+
+Funciona **sin costo** con herramientas que la empresa ya tiene:
+
+| Parte | Qué es | Dónde vive |
+|---|---|---|
+| **App de campo** | Página instalable en el teléfono del caporal. Funciona sin señal. | GitHub Pages (`docs/campo/`) |
+| **Tablero** | Oficina: órdenes, cuadrillas, bitácora, personal, firmas, impresión. | GitHub Pages (`docs/`) |
+| **Servidor** | Google Apps Script pegado a una hoja de Google Sheets que hace de base de datos. Las firmas van a una carpeta privada de Drive. | Google Workspace (`apps-script/`) |
 
 ## Cómo funciona
 
 1. **El caporal registra la cuadrilla una sola vez por la mañana** (usuario *Caporal*: solo ingresa datos, no modifica).
-   En su pantalla de inicio toca el tipo de equipo (*Bombas de motor / Maruyama*, *Mochilas Matabi* o *Fertilización manual*)
+   Toca el tipo de equipo (*Bombas de motor / Maruyama*, *Mochilas Matabi* o *Fertilización manual*)
    y la cuadrilla aparece **igual que la última vez**, con las mismas personas y bombas. Solo quita a quien faltó o cambia una bomba, y guarda.
-   La primera vez se llena completa. En fertilización manual se omiten el mezclador y las bombas.
-   El administrador también puede registrar o corregir una cuadrilla en cualquier momento.
-2. **Cada persona confirma con su PIN** en una pantalla con teclado grande: el celular pasa de mano en mano y avanza solo a la siguiente persona.
-   Esa confirmación vale para **todas las aplicaciones del día con ese equipo**: su firma registrada aparece en cada boleta, sin volver a digitar nada.
-   Si alguien no confirma, su espacio se imprime en blanco para firmar a mano.
-3. **El administrador carga la bitácora** (archivo de Excel con la hoja `BD_Bitacora` o con los mismos encabezados).
-   Si la bitácora no trae «No. Boleta», el sistema numera cada aplicación (misma fecha, pante y equipo) de forma consecutiva.
-   Volver a subir el mismo archivo no duplica órdenes. Cada orden se vincula sola con la cuadrilla del **mismo día y tipo de equipo**.
-   Si hay dos cuadrillas iguales ese día, o el equipo no se reconoce, se vincula a mano desde la orden.
-4. **Imprimir**: en «Órdenes» se marcan una o varias y se imprime la orden, la boleta de aplicadores o ambas.
-   Para PDF, elija «Guardar como PDF» en el diálogo de impresión.
+   En fertilización manual se omiten el mezclador y las bombas. El administrador también puede registrar o corregir una cuadrilla.
+2. **Cada persona confirma con su PIN o su carné QR.** Esa confirmación vale para **todas las aplicaciones del día con ese equipo**:
+   su firma registrada aparece en cada boleta. Si alguien no confirma, su espacio se imprime en blanco para firmar a mano.
+3. **La oficina carga la bitácora** (Excel con la hoja `BD_Bitacora` o con los mismos encabezados). El archivo se lee en la computadora;
+   al servidor solo viajan los datos. Si no trae «No. Boleta», cada aplicación (misma fecha, pante y equipo) recibe su número.
+   Volver a subir el mismo archivo no duplica. Cada orden se vincula sola con la cuadrilla del **mismo día y tipo de equipo**.
+4. **Imprimir**: en «Órdenes» se marcan una o varias y se imprime la orden, la boleta de aplicadores o ambas (o «Guardar como PDF»).
+
+Roles: **Administrador** (todo), **Caporal** (solo la app de campo) y **Visor** (consulta órdenes y cuadrillas, e imprime; no cambia nada).
 
 ## Campo sin señal
 
-El caporal usa la página **/campo** (es su pantalla de inicio). Se puede agregar a la pantalla del teléfono como una app
-(menú del navegador → «Agregar a pantalla de inicio»).
-
-- Después de abrirla **una vez con conexión**, funciona sin señal: el personal y las cuadrillas quedan guardados en el teléfono.
-- Lo que se registra o confirma sin señal queda **pendiente en el teléfono** (arriba se ve «Sin señal · N pendientes»)
-  y se envía solo cuando vuelve la conexión. Enviarlo dos veces no duplica nada.
-- Los PIN escritos sin señal se verifican en el servidor al enviarse. Si alguno estaba mal, el caporal ve un aviso y
-  esa persona queda sin confirmar, para que lo intente de nuevo.
-- La sesión del caporal dura 30 días en su teléfono, para que no tenga que ingresar en campo.
-- Requiere HTTPS en el servidor (el modo sin señal de los navegadores solo funciona con HTTPS o en `localhost`).
+- La app guarda una copia de sí misma en el teléfono la primera vez que se abre con conexión (*service worker*).
+  Después abre y funciona sin internet. Si la señal es tan débil que tarda más de 3.5 segundos, abre la copia guardada.
+- **Regla clave: todo se guarda primero en el teléfono y después se intenta enviar.** El caporal nunca espera a la red.
+- Cada registro tiene un **ID único creado en el teléfono**. Lo pendiente se envía al abrir la app, al volver la señal
+  y cada 2 minutos. El servidor reconoce el ID: **reenviar nunca duplica**.
+- Los PIN y carnés usados sin señal se verifican en el servidor al enviarse. Si alguno estaba mal, el caporal ve un aviso
+  y esa persona queda sin confirmar, para que lo intente de nuevo.
+- La sesión del caporal dura 60 días, para que no tenga que ingresar en campo.
+- Para instalarla: abra el enlace de campo en el teléfono → menú del navegador → «Agregar a pantalla de inicio».
 
 ## Formas de confirmar a los aplicadores
 
-- **PIN de 4 dígitos** en el teclado de la pantalla de confirmación.
-- **Carné QR**: en la misma pantalla, «Escanear carnés QR» abre la cámara y se escanean los carnés uno tras otro, en cualquier orden.
-  Los carnés se imprimen en «Personal y firmas → Imprimir carnés QR» (8 por hoja carta, tamaño tarjeta; imprima en cartulina y plastifique).
+- **PIN de 4 dígitos** en el teclado grande: el teléfono pasa de mano en mano y avanza solo a la siguiente persona.
+- **Carné QR**: «Escanear carnés QR» abre la cámara y se escanean los carnés uno tras otro, en cualquier orden.
+  Se imprimen en «Personal y firmas → Imprimir carnés QR» (8 por hoja carta, tamaño tarjeta; cartulina y plastificado).
   Si un carné se pierde, en la ficha de la persona use «Carné perdido: generar uno nuevo»: el anterior deja de funcionar.
-  Funciona sin señal: el teléfono reconoce el carné por una huella del código (no guarda el código) y el servidor lo verifica al enviarse.
-- **Días pendientes**: al confirmar (con PIN o carné), la persona ve «También confirma: …» con los días anteriores, hasta 31,
-  en que aparece en una cuadrilla de ese caporal sin confirmar. Quedan confirmados todos con un solo PIN o una sola lectura del carné.
-  Para ponerse al día con días atrasados: registre las cuadrillas de esos días (vienen precargadas) y confirme una sola vez.
+  Sin señal, el teléfono reconoce el carné por una huella del código (no guarda el código) y el servidor lo verifica al enviarse.
+- **Días pendientes**: al confirmar, la persona ve «También confirma: …» con los días anteriores (hasta 31) en que aparece sin confirmar.
+  Todos quedan confirmados con un solo PIN o una sola lectura del carné.
 
 ## Días anteriores (registros que estaban en papel)
 
-- En la pantalla de campo, el campo **«Día de la aplicación»** permite elegir cualquier fecha pasada; no hay botones extra.
-- La oficina sube las bitácoras de esos días en «Cargar bitácora», con sus fechas reales.
-- **Firma en la boleta:** se imprime solo la firma registrada de quien confirmó, sin fecha ni hora.
-  El sistema guarda cuándo confirmó cada persona (se ve al abrir la cuadrilla), por si un auditor lo solicita.
-  Las boletas de papel originales, ya firmadas, son el respaldo de los días anteriores: guárdelas.
+- En la app de campo, **«Día de la aplicación»** permite elegir cualquier fecha pasada; no hay botones extra.
+- La oficina sube las bitácoras de esos días con sus fechas reales.
+- En la boleta se imprime **solo la firma** de quien confirmó, sin fecha ni hora. El sistema guarda cuándo y cómo confirmó
+  (PIN o carné), visible al abrir la cuadrilla, por si un auditor lo solicita. Guarde las boletas de papel originales.
 
-## Instalación
+## Instalación (una sola vez, unos 20 minutos)
 
-Requiere **Node.js 22.13 o más reciente** (la base de datos SQLite viene incluida en Node).
+### 1. La planilla y el servidor (Google)
 
-```bash
-npm install
-```
+1. Con la cuenta de Google Workspace de la empresa, cree una hoja de cálculo nueva llamada **SIBA**.
+2. En la hoja: **Extensiones → Apps Script**. Se abre el editor, ya unido a esa hoja.
+3. Cree un archivo de script por cada `.gs` de la carpeta `apps-script/` (botón **+ → Secuencia de comandos**),
+   con el mismo nombre (`Codigo`, `Tablas`, `Seguridad`, `Campo`, `Ordenes`, `Personal`), y pegue su contenido.
+   Borre el `Código.gs` de ejemplo que trae el editor.
+4. En **Configuración del proyecto** (engranaje) marque «Mostrar el archivo de manifiesto appsscript.json»,
+   vuelva al editor y reemplace el contenido de `appsscript.json` con el de esta carpeta (fija la zona horaria de Guatemala).
+5. Guarde, vuelva a la hoja y recárguela. Aparece el menú **SIBA → 1. Instalar / crear administrador**.
+   Google pide autorizar el script (Sheets y Drive) la primera vez. Escriba la contraseña del usuario `admin`.
+   Se crean las hojas (Usuarios, Personas, Firmas, Cuadrillas, Ordenes, Items…) y la carpeta privada «SIBA Firmas» en su Drive.
+6. En el editor: **Implementar → Nueva implementación → Aplicación web**.
+   *Ejecutar como*: **Yo**. *Quién tiene acceso*: **Cualquier persona**. Implementar y **copie la URL** (termina en `/exec`).
+   «Cualquier persona» solo permite *llamar* al servidor: todo, salvo el ingreso, exige un usuario y contraseña de SIBA.
 
-```bash
-npm run iniciar -- --admin admin --clave "UnaClaveSegura" --excel "ruta/SIBA_v4.xlsm"
-```
+### 2. Las páginas (GitHub Pages)
 
-```bash
-npm start
-```
+1. En el repositorio, edite `docs/config.js` y pegue la URL del paso anterior en `api`.
+2. En GitHub: **Settings → Pages → Build and deployment**: *Deploy from a branch*, rama `main`, carpeta **`/docs`**. Guardar.
+3. En uno o dos minutos el sistema queda en `https://<usuario>.github.io/siba/` (tablero) y `.../siba/campo/` (app de campo).
 
-Abra `http://localhost:3000`. El primer comando crea el administrador e importa los pantes y el personal del Excel.
-Las boletas anteriores **no** se migran: el sistema empieza desde cero (si algún día las necesita, agregue `--con-boletas`).
-La base de datos queda en `data/siba.db` (es un solo archivo, firmas incluidas). Respaldo manual: `npm run respaldo -- --destino carpeta`.
+> GitHub Pages es gratis en repositorios **públicos**. En uno privado necesita un plan de pago de GitHub.
+> El código no contiene datos: el personal, las firmas, las boletas y las contraseñas viven solo en su Google Sheets y Drive.
 
-Variables opcionales: `PORT` (puerto, por defecto 3000) y `SIBA_DB` (ruta de la base de datos).
+### 3. Primeros pasos
 
-Para que los caporales entren desde el celular, el sistema debe estar en internet con **HTTPS**
-(la cámara para leer carnés QR solo funciona con HTTPS). Abajo, la instalación en una computadora de oficina.
+1. Ingrese al tablero con `admin`.
+2. **Cargar bitácora → Catálogos de SIBA v4**: suba el Excel anterior para traer los pantes (con su área) y el personal. No trae boletas.
+3. **Personal y firmas**: asigne a cada persona su PIN (que lo elija en privado), suba las firmas e imprima los carnés.
+4. **Usuarios**: cree un usuario *Caporal* para cada caporal, vinculado con su persona, y si quiere usuarios *Visor* para consulta.
+5. **Ajustes**: revise los textos de empresa, cultivo y versión del formato.
+6. En el teléfono de cada caporal: abra `.../siba/campo/`, ingrese una vez con señal y agréguela a la pantalla de inicio.
 
-## Instalación en la computadora de oficina (Windows)
+## Actualizar a una versión nueva
 
-La PC queda como servidor: SIBA arranca solo al encenderla, se respalda cada día en Google Drive
-y Cloudflare Tunnel la publica con HTTPS sin abrir puertos del router. Costo: solo el dominio (unos US$10 al año).
+- **Páginas**: basta con subir los cambios a GitHub; los teléfonos toman la versión nueva la próxima vez que abren la app con señal.
+- **Servidor**: pegue los `.gs` cambiados en el editor y vaya a **Implementar → Gestionar implementaciones → Editar (lápiz) →
+  Versión: Nueva versión → Implementar**. Así la URL no cambia y no hay que tocar `config.js`.
 
-**1. Programas**
+## Respaldos
 
-- Node.js 22 LTS desde nodejs.org (instalador de Windows, opciones por defecto).
-- Git para Windows desde git-scm.com (al clonar le pedirá iniciar sesión en GitHub, porque el repositorio es privado).
-- Google Drive para escritorio, con la cuenta de la empresa (para los respaldos).
-
-**2. El sistema** (en PowerShell, dentro de la carpeta donde quedará, por ejemplo `C:\SIBA`):
-
-```bash
-git clone https://github.com/gjervin7-lang/siba.git C:\SIBA
-```
-
-```bash
-cd C:\SIBA
-```
-
-```bash
-npm install
-```
-
-```bash
-npm run iniciar -- --admin admin --clave "UnaClaveSegura" --excel "C:\ruta\SIBA_v4.xlsm"
-```
-
-**3. Arranque automático y respaldo diario.** Abra PowerShell **como Administrador** en `C:\SIBA`:
-
-```bash
-powershell -ExecutionPolicy Bypass -File instalacion\instalar.ps1 -Respaldos "G:\Mi unidad\SIBA respaldos"
-```
-
-Crea dos tareas de Windows: «SIBA servidor» (al encender la PC, se reinicia sola si se detiene) y «SIBA respaldo»
-(cada día a las 12:30, mientras haya una sesión abierta en la PC; cambie la hora con `-HoraRespaldo "18:00"`). También evita que la PC se suspenda.
-Los respaldos se guardan 60 días. Los registros quedan en `logs\siba.log` y `logs\respaldo.log`.
-Pruebe en la misma PC: `http://localhost:3000`.
-
-**4. HTTPS con Cloudflare Tunnel**
-
-1. Cree una cuenta gratuita en cloudflare.com y compre ahí un dominio (por ejemplo `berrynatural-siba.com`),
-   o traslade uno que ya tengan.
-2. En Cloudflare: *Zero Trust → Networks → Tunnels → Create a tunnel* (tipo *Cloudflared*), nombre `siba`.
-3. Elija Windows: Cloudflare muestra un comando `cloudflared.exe service install <token>`.
-   Instale cloudflared como indica la página y ejecute ese comando en PowerShell como Administrador.
-4. En *Public Hostname*: subdominio `siba`, su dominio, servicio **HTTP** y URL `localhost:3000`.
-5. Listo: el sistema queda en `https://siba.su-dominio.com`. Ese es el enlace para los caporales
-   (en el celular, «Agregar a pantalla de inicio»).
-
-**Actualizar** a una versión nueva: en `C:\SIBA` ejecute `git pull` y `npm install`, luego reinicie la tarea
-«SIBA servidor» en el Programador de tareas (o reinicie la PC).
-
-**Restaurar un respaldo:** detenga la tarea «SIBA servidor», borre `data\siba.db`, `data\siba.db-wal` y `data\siba.db-shm`,
-copie el respaldo elegido como `data\siba.db` e inicie la tarea de nuevo.
-
-Si la PC se apaga o pierde internet, el sistema deja de estar disponible desde fuera, pero los caporales pueden seguir
-registrando en el celular: los datos se envían cuando el servidor vuelve.
-
-## Primeros pasos después de instalar
-
-1. **Personal y firmas**: revise la lista de personas, agregue las que falten y asigne a cada una su PIN (que lo elija en privado).
-2. **Firmas**: suba las firmas (ver la guía abajo). Si una persona tiene dos, elija con «Usar esta» la que aparecerá en las boletas.
-3. **Usuarios**: cree un usuario *Caporal* para cada caporal y vincúlelo con su persona.
-4. **Ajustes**: revise los textos de empresa, cultivo y versión del formato.
+- La planilla guarda su propio historial: **Archivo → Historial de versiones**. Las firmas están en la carpeta «SIBA Firmas» de Drive.
+- Para una copia fija (por ejemplo, cada mes): **Archivo → Hacer una copia**, o **Descargar → Microsoft Excel**.
+- No edite la planilla a mano mientras se usa el sistema; si lo hace, no cambie los encabezados ni el orden de las columnas.
 
 ## Guía para digitalizar las firmas con buena calidad
 
 - Firma en **hoja blanca lisa** (sin rayas), con **bolígrafo negro o azul de punta media** o un marcador fino. Nada de lápiz.
 - Firma de tamaño normal, dejando margen alrededor. Varias personas pueden firmar en una misma hoja, separadas, y luego recortar.
 - **Escáner**: 300 ppp, en color o escala de grises, guardar como PNG o JPG.
-- **Celular**: con buena luz natural y sin sombra de la mano o del teléfono, cámara paralela a la hoja, la firma llenando
-  la mayor parte de la foto. Las apps de escaneo (Microsoft Lens, Adobe Scan, el escáner de Notas en iPhone) dan muy buen resultado.
+- **Celular**: con buena luz natural y sin sombra, cámara paralela a la hoja, la firma llenando la mayor parte de la foto.
+  Las apps de escaneo (Microsoft Lens, Adobe Scan, el escáner de Notas en iPhone) dan muy buen resultado.
 - El sistema **quita el fondo, recorta el sobrante y deja la tinta nítida**. En la ficha de cada persona hay una vista previa
   con un control de «Sensibilidad» para ajustar si la firma sale muy gruesa o muy débil.
 - **En lote**: en «Personal y firmas → Subir varias firmas a la vez», nombre cada archivo con el nombre completo tal como está
@@ -158,19 +117,47 @@ registrando en el celular: los datos se envían cuando el servidor vuelve.
 
 ## Seguridad
 
-- Contraseñas y PIN guardados con *scrypt*; sesiones de 12 horas; bloqueo de 10 minutos tras 5 intentos fallidos.
-- El caporal solo ve sus cuadrillas de los últimos 7 días y no puede modificarlas.
-- Cada acción importante (cargas, confirmaciones, impresiones, cambios) queda en la tabla `registro`.
+- Contraseñas y PIN guardados como *hash* con un secreto que vive en las propiedades del script, no en la planilla:
+  ver la planilla no permite deducirlos. Bloqueo de 10 minutos tras 5 intentos fallidos.
+- Sesión con token firmado: 12 horas para administradores, 30 días para visores y 60 días para caporales.
+  Desactivar un usuario o cambiar su contraseña cierra sus sesiones en todos los teléfonos.
+- Cada acción revisa el rol. El caporal solo ve sus cuadrillas y no puede modificarlas.
+- La carpeta de firmas es privada: las imágenes solo salen por el servidor, a usuarios con sesión.
+- Un bloqueo (`LockService`) evita que dos envíos simultáneos se pisen. Cada acción importante queda en la hoja `Registro`.
+
+## Desarrollo y pruebas
+
+Con Node.js 18 o más reciente, sin instalar nada más:
+
+```bash
+npm run dev
+```
+
+Abre el sistema en `http://localhost:8080` con una **simulación local de Apps Script** (`dev/gas.js`) que ejecuta los mismos `.gs`.
+Usuario `admin`, contraseña `admin12345`. Los datos de prueba quedan en `dev/datos.json` (no se sube a GitHub).
+
+```bash
+npm test
+```
+
+Prueba el servidor: reenvíos sin duplicar, PIN y carnés, días pendientes, bitácora, límites de la hoja y sesiones.
 
 ## Estructura
 
 ```
-src/server.js    pantallas y permisos
-src/db.js        esquema de la base de datos y vínculo automático orden ↔ cuadrilla
-src/importar.js  lectura de la bitácora y catálogos de Excel
-src/imprimir.js  hojas de impresión (BPA-14 y listado de firmas)
-public/          estilos, imágenes del formato, limpieza de firmas
-scripts/iniciar.js  crear administrador e importar SIBA v4
-scripts/respaldo.js respaldo de la base de datos (conserva 60 días)
-instalacion/        arranque automático y respaldo diario en Windows
+apps-script/   servidor (pegar en el editor de Apps Script de la planilla)
+  Codigo.gs      acciones, permisos por rol, ajustes e instalación
+  Tablas.gs      hojas de la planilla como tablas
+  Seguridad.gs   contraseñas, PIN, tokens, bloqueo por intentos
+  Campo.gs       cuadrillas, envío desde el teléfono y confirmaciones
+  Ordenes.gs     órdenes, carga de la bitácora y datos para imprimir
+  Personal.gs    personal, firmas en Drive, carnés QR y usuarios
+docs/          páginas (GitHub Pages)
+  index.html, tablero.js   tablero de la oficina
+  campo/                   app de campo (funciona sin señal)
+  imprimir.html, hojas.js  hojas BPA-14 y listado de firmas
+  carnes.html              carnés QR
+  bitacora.js              lectura del Excel en el navegador
+  config.js                URL del servidor
+dev/           simulación local de Apps Script y pruebas
 ```

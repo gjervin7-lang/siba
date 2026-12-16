@@ -1,0 +1,10 @@
+{
+  "name": "SIBA Campo",
+  "short_name": "SIBA",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f1ec",
+  "theme_color": "#2b1630",
+  "icons": [{ "src": "../img/icono.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }]
+}

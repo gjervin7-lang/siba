@@ -5,25 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#2b1630">
 <title>Campo · SIBA</title>
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/img/icono.png">
-<link rel="apple-touch-icon" href="/img/icono.png">
-<link rel="stylesheet" href="/app.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="../img/icono.png">
+<link rel="apple-touch-icon" href="../img/icono.png">
+<link rel="stylesheet" href="../app.css">
 </head>
 <body>
 <header>
  <div class="top">
   <span class="logo">SIBA <small>Campo</small></span>
   <span class="pill" id="red" role="status">Cargando…</span>
-  <form method="post" action="/logout" class="salir" id="f-salir"><span id="quien-soy"></span><button>Salir</button></form>
+  <div class="salir" id="caja-salir" hidden><span id="quien-soy"></span><button type="button" id="salir">Salir</button></div>
  </div>
  <div class="hero"><h1 id="titulo">Cuadrillas</h1><p id="subtitulo">Registre a la gente una vez por la mañana. Sus firmas aparecen en todas las aplicaciones de ese día.</p></div>
 </header>
 <main>
  <div id="avisos"></div>
 
+ <!-- Ingreso (solo la primera vez o si la sesión venció) -->
+ <form id="v-login" class="card angosta" hidden>
+  <label>Usuario<input id="l-usuario" autocomplete="username" required></label>
+  <label>Contraseña<input id="l-clave" type="password" autocomplete="current-password" required></label>
+  <p class="aviso" id="l-error" role="alert"></p>
+  <button class="btn acc">Ingresar</button>
+  <p class="nota">Ingrese una vez con señal. Después la app abre y registra aunque no haya internet.</p>
+ </form>
+
  <!-- Inicio: elegir día y tipo de equipo -->
- <section id="v-inicio">
+ <section id="v-inicio" hidden>
   <div class="card">
    <label class="dia">Día de la aplicación<input type="date" id="dia"></label>
    <p class="nota" id="dia-nota"></p>
@@ -49,7 +58,7 @@
   <p class="nota">Después de guardar, la cuadrilla ya no se puede modificar desde este usuario. Revise antes de guardar.</p>
  </form>
 
- <!-- Confirmación con PIN -->
+ <!-- Confirmación con PIN o carné -->
  <section id="v-conf" class="card rapido" hidden>
   <div class="prog"><i id="barra"></i></div><p class="nota" id="cuenta"></p>
   <div id="turno"><p class="rol" id="rol"></p><p class="quien" id="quien"></p>
@@ -70,7 +79,9 @@
   <div class="row centro"><button type="button" class="btn acc" id="lector-fin">Terminar</button></div>
  </div>
 </div>
-<script src="/vendor/jsQR.js"></script>
-<script src="/campo.js"></script>
+<script src="../config.js"></script>
+<script src="../api.js"></script>
+<script src="../vendor/jsQR.js"></script>
+<script src="campo.js"></script>
 </body>
 </html>

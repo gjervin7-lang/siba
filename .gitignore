@@ -4,5 +4,5 @@ data/
 *.log
 # Impresiones de prueba (contienen nombres y firmas)
 *.pdf
-logs/
-respaldos/
+# Datos de la simulación local
+dev/datos.json

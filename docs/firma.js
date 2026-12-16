@@ -1,4 +1,5 @@
 // Limpia una foto o escaneo de firma: quita el fondo, deja la tinta y recorta el espacio sobrante.
+// Resultado: PNG transparente de hasta 900×300 px, listo para la boleta.
 (() => {
   const leer = file => new Promise((ok, mal) => {
     const img = new Image();
@@ -41,44 +42,5 @@
     return o;
   }
 
-  const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
-
-  // Una firma, con vista previa
-  const inp = document.getElementById('archivo-firma');
-  if (inp) {
-    let img = null, out = null;
-    const cv = document.getElementById('cv-previa'), um = document.getElementById('umbral');
-    const pintar = () => {
-      try {
-        out = limpiar(img, +um.value);
-        cv.width = out.width; cv.height = out.height; cv.getContext('2d').drawImage(out, 0, 0);
-      } catch (e) { out = null; alert(e.message); }
-    };
-    inp.onchange = async () => { if (!inp.files[0]) return; img = await leer(inp.files[0]); document.getElementById('previa').hidden = false; pintar(); };
-    um.oninput = () => img && pintar();
-    document.getElementById('guardar-firma').onclick = async () => {
-      if (!out) return;
-      const r = await post(`/api/personas/${inp.dataset.persona}/firmas`, { png: out.toDataURL('image/png') });
-      if (r.ok) location.href = location.pathname + '?ok=' + encodeURIComponent('Firma guardada.');
-      else alert(r.error);
-    };
-  }
-
-  // Varias firmas: el nombre del archivo indica la persona
-  const lote = document.getElementById('lote');
-  if (lote) lote.onchange = async () => {
-    const res = document.getElementById('res'); res.innerHTML = '';
-    for (const f of lote.files) {
-      const fila = document.createElement('div'); fila.className = 'lote-f'; res.append(fila);
-      const nombre = document.createElement('b'); nombre.textContent = f.name; fila.append(nombre);
-      const est = document.createElement('span'); fila.append(est);
-      try {
-        const o = limpiar(await leer(f));
-        const im = new Image(); im.src = o.toDataURL('image/png'); fila.prepend(im);
-        const r = await post('/api/firmas/lote', { nombre: f.name, png: im.src });
-        est.textContent = r.ok ? 'Guardada para ' + r.persona : r.error;
-        est.className = 'pill ' + (r.ok ? 'p-ok' : 'p-a');
-      } catch (e) { est.textContent = e.message; est.className = 'pill p-a'; }
-    }
-  };
+  window.Firma = { leer, limpiar };
 })();

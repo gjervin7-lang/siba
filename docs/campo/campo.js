@@ -1,22 +1,15 @@
 // App de campo del caporal. Funciona sin señal: guarda todo en el teléfono y lo envía al servidor cuando vuelve la conexión.
 (() => {
   const $ = id => document.getElementById(id);
+  const { api, leer, guardar, pad, hoyLocal, fdate, uid, el } = SIBA, ahora = SIBA.ahoraLocal;
+  // Regla clave: todo se guarda primero en el teléfono y después se intenta enviar. Nadie espera a la red.
   const K = { datos: 'siba.campo.datos', cola: 'siba.campo.cola', avisos: 'siba.campo.avisos' };
-  const leer = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-  const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* almacenamiento lleno o bloqueado */ } };
-  const pad = n => String(n).padStart(2, '0');
-  const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
-  const ahora = () => { const d = new Date(); return `${hoyLocal()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
-  const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
-  const fdate = s => { const [y, m, d] = s.split('-').map(Number); return `${d} ${MES[m - 1]} ${y}`; };
-  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
-  const el = (tag, props = {}, ...hijos) => { const e = Object.assign(document.createElement(tag), props); e.append(...hijos); return e; };
 
   let datos = leer(K.datos, null);          // última copia recibida del servidor
   let cola = leer(K.cola, []);              // operaciones pendientes de enviar
   let avisos = leer(K.avisos, []);          // problemas detectados al sincronizar
   let estadoRed = navigator.onLine ? 'ok' : 'sin';
-  let enviando = null;
+  let enviando = null, ultimoError = '';
 
   // ---------- Estado visible = datos del servidor + lo pendiente en el teléfono ----------
   const miCola = () => cola.filter(o => o.usuario === datos?.usuario.id);
@@ -55,16 +48,17 @@
   // ---------- Red y sincronización ----------
   function pintarRed() {
     const n = miCola().length, r = $('red');
-    r.className = 'pill ' + (estadoRed === 'ok' && !n ? 'p-ok' : estadoRed === 'sesion' ? 'p-a' : 'p-w');
+    r.className = 'pill ' + (estadoRed === 'ok' && !n ? 'p-ok' : estadoRed === 'sesion' || estadoRed === 'error' ? 'p-a' : 'p-w');
     r.textContent = estadoRed === 'sesion' ? 'Sesión vencida: ingrese de nuevo' : enviando ? 'Enviando…'
+      : estadoRed === 'error' ? `Error del servidor${n ? ' · ' + n + ' pendiente(s)' : ''}`
       : estadoRed === 'sin' ? `Sin señal${n ? ' · ' + n + ' pendiente(s)' : ''}` : n ? `${n} pendiente(s)` : 'En línea · todo enviado';
   }
-  async function pedir(url, body) {
-    const r = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
-    if (r.status === 401) { estadoRed = 'sesion'; throw new Error('sesion'); }
-    if (!r.ok) throw new Error('servidor');
-    estadoRed = 'ok';
-    return r.json();
+  async function pedir(accion, datosEnvio) {
+    try { const r = await api(accion, datosEnvio); estadoRed = 'ok'; return r; }
+    catch (e) {
+      if (e instanceof SIBA.ErrorSesion || !SIBA.hayToken()) { estadoRed = 'sesion'; throw new Error('sesion'); }
+      throw e;
+    }
   }
   function recibir(d) { datos = d; guardar(K.datos, d); }
 
@@ -75,11 +69,11 @@
       const res = {};
       try {
         // Primero confirma quién tiene la sesión: solo se envía lo que registró ese mismo usuario
-        recibir(await pedir('/api/campo/datos'));
+        recibir(await pedir('campo.datos'));
         const ops = miCola();
         if (!ops.length) return res;
         pintarRed();
-        const r = await pedir('/api/campo/sincronizar', { ops });
+        const r = await pedir('campo.sincronizar', { ops });
         for (const x of r.resultados) {
           res[x.id] = x;
           if (!x.ok) {
@@ -92,7 +86,8 @@
         guardar(K.cola, cola); guardar(K.avisos, avisos);
         recibir(r.datos);
       } catch (e) {
-        if (e.message !== 'sesion') estadoRed = 'sin';
+        if (e.message !== 'sesion') estadoRed = e instanceof SIBA.ErrorRed ? 'sin' : 'error';
+        if (estadoRed === 'error') ultimoError = e.message;
       } finally { enviando = null; pintarRed(); }
       return res;
     })();
@@ -102,12 +97,13 @@
 
   // ---------- Vistas ----------
   function ver(v) {
-    for (const x of ['inicio', 'form', 'conf']) $('v-' + x).hidden = x !== v;
+    for (const x of ['login', 'inicio', 'form', 'conf']) $('v-' + x).hidden = x !== v;
     scrollTo({ top: 0 });
   }
   function pintarAvisos() {
     const box = $('avisos'); box.innerHTML = '';
-    if (estadoRed === 'sesion') box.append(el('div', { className: 'msg err' }, 'Su sesión venció. ', el('a', { href: '/login', textContent: 'Ingrese de nuevo' }), ': lo registrado está guardado en el teléfono y se enviará después.'));
+    if (estadoRed === 'sesion' && datos) box.append(el('div', { className: 'msg err' }, 'Su sesión venció. ', el('a', { href: '#', textContent: 'Ingrese de nuevo', onclick: e => { e.preventDefault(); login(); } }), ': lo registrado está guardado en el teléfono y se enviará después.'));
+    if (estadoRed === 'error' && ultimoError) box.append(el('div', { className: 'msg err', textContent: 'El servidor respondió con un error: ' + ultimoError + '. Lo registrado sigue guardado en el teléfono.' }));
     if (!avisos.length) return;
     const d = el('div', { className: 'msg err' }, el('b', { textContent: 'Revise: ' }));
     avisos.slice(-5).forEach(a => d.append(el('div', { textContent: a.msg })));
@@ -314,25 +310,48 @@
 
   $('volver').onclick = () => { $('subtitulo').textContent = 'Registre a la gente una vez por la mañana. Sus firmas aparecen en todas las aplicaciones de ese día.'; inicio(); };
   $('dia').onchange = inicio;
-  $('f-salir').onsubmit = e => { if (miCola().length && !confirm('Hay registros sin enviar. Si sale, quedan guardados en este teléfono y se enviarán cuando vuelva a ingresar. ¿Salir?')) e.preventDefault(); };
+  $('salir').onclick = () => {
+    if (miCola().length && !confirm('Hay registros sin enviar. Si sale, quedan guardados en este teléfono y se enviarán cuando vuelva a ingresar con el mismo usuario. ¿Salir?')) return;
+    SIBA.salir(); datos = null; guardar(K.datos, null); $('caja-salir').hidden = true; login();
+  };
+
+  // Ingreso dentro de la misma app (la primera vez, o si venció la sesión)
+  function login() {
+    $('titulo').textContent = 'Ingresar'; $('l-error').textContent = ''; $('avisos').innerHTML = '';
+    ver('login'); $('l-usuario').focus();
+  }
+  $('v-login').onsubmit = async e => {
+    e.preventDefault();
+    $('l-error').textContent = '';
+    try {
+      const u = await SIBA.ingresar($('l-usuario').value.trim(), $('l-clave').value);
+      if (datos && datos.usuario.id !== u.id) datos = null; // otro usuario en este teléfono
+      $('l-clave').value = ''; estadoRed = 'ok';
+      await sincronizar();
+      if (!datos) { $('l-error').textContent = 'No se pudieron cargar los datos. Revise la señal e intente de nuevo.'; return; }
+      arrancado();
+    } catch (err) { $('l-error').textContent = err.message; }
+  };
 
   // ---------- Arranque ----------
   addEventListener('online', () => { estadoRed = 'ok'; sincronizar().then(refrescar); });
   addEventListener('offline', () => { estadoRed = 'sin'; pintarRed(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar().then(refrescar); });
-  setInterval(() => { if (miCola().length) sincronizar().then(refrescar); }, 60e3);
+  // Cada 2 minutos, si queda algo pendiente
+  setInterval(() => { if (miCola().length && datos) sincronizar().then(refrescar); }, 120e3);
   function refrescar() { if (!$('v-inicio').hidden) inicio(); pintarAvisos(); }
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
-  (async () => {
-    if (datos) { $('quien-soy').textContent = datos.usuario.nombre; inicio(); }
-    await sincronizar();
-    if (!datos) {
-      $('avisos').append(el('div', { className: 'msg err', textContent: 'Para usar el modo sin señal, abra esta página una vez con conexión.' }));
-      pintarRed(); return;
-    }
-    $('quien-soy').textContent = datos.usuario.nombre;
-    if (miCola().length) await sincronizar();
+  function arrancado() {
+    $('quien-soy').textContent = datos.usuario.nombre; $('caja-salir').hidden = false;
     if ($('v-conf').hidden && $('v-form').hidden) inicio();
+  }
+  (async () => {
+    if (!SIBA.hayToken() && !datos) { estadoRed = 'sin'; pintarRed(); return login(); }
+    if (datos) arrancado();
+    await sincronizar();
+    if (!datos) { pintarRed(); return estadoRed === 'sesion' ? login() : $('avisos').append(el('div', { className: 'msg err', textContent: 'Para usar el modo sin señal, abra esta página una vez con conexión.' })); }
+    arrancado();
+    if (miCola().length) await sincronizar();
   })();
 })();

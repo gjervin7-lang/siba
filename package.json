@@ -1,24 +1,11 @@
 {
   "name": "siba",
-  "version": "1.0.0",
-  "description": "Sistema de boletas de aplicación fitosanitaria",
-  "main": "src/server.js",
+  "version": "2.0.0",
+  "private": true,
+  "description": "SIBA: boletas de aplicaciones fitosanitarias. App de campo sin señal, Google Apps Script + Sheets + Drive, páginas en GitHub Pages.",
   "scripts": {
-    "start": "node --disable-warning=ExperimentalWarning src/server.js",
-    "iniciar": "node --disable-warning=ExperimentalWarning scripts/iniciar.js",
-    "respaldo": "node --disable-warning=ExperimentalWarning scripts/respaldo.js"
+    "dev": "node dev/servidor.js --clave admin12345",
+    "test": "node dev/prueba.js"
   },
-  "author": "",
-  "license": "ISC",
-  "dependencies": {
-    "exceljs": "^4.4.0",
-    "express": "^4.22.3",
-    "jsqr": "^1.4.0",
-    "multer": "^2.5.0",
-    "qrcode": "^1.5.4"
-  },
-  "engines": {
-    "node": ">=22.13"
-  },
-  "private": true
+  "engines": { "node": ">=18" }
 }

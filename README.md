@@ -37,10 +37,9 @@ El caporal usa la página **/campo** (es su pantalla de inicio). Se puede agrega
 
 - En la pantalla de campo, el campo **«Día de la aplicación»** permite elegir cualquier fecha pasada; no hay botones extra.
 - La oficina sube las bitácoras de esos días en «Cargar bitácora», con sus fechas reales.
-- **Hora de la firma:** si la persona confirma el mismo día de la aplicación, la boleta muestra solo la firma, sin hora.
-  Si confirma otro día (por ejemplo, al pasar al sistema un registro que estaba en papel), junto a la firma se imprime
-  «conf. dd/mm/aaaa» con la fecha real. Así la boleta no aparenta haberse firmado un día en que no se firmó.
-  Las boletas de papel originales, ya firmadas, son el respaldo de esos días: guárdelas.
+- **Firma en la boleta:** se imprime solo la firma registrada de quien confirmó, sin fecha ni hora.
+  El sistema guarda cuándo confirmó cada persona (se ve al abrir la cuadrilla), por si un auditor lo solicita.
+  Las boletas de papel originales, ya firmadas, son el respaldo de los días anteriores: guárdelas.
 
 ## Instalación
 

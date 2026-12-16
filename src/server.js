@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const multer = require('multer');
 const path = require('path');
 const { db, cfg, tx, log, TIPOS, autoVincular } = require('./db');
@@ -45,7 +46,7 @@ app.post('/login', (req, res) => {
   const u = db.prepare('SELECT * FROM usuarios WHERE usuario=? AND activo=1').get(String(req.body.usuario || ''));
   if (!u || !A.verify(req.body.clave || '', u.pass_hash)) { A.fallo(clave); return volver(res, '/login', 'err', 'Usuario o contraseña incorrectos.'); }
   A.exito(clave);
-  A.crearSesion(res, u.id, req.secure);
+  A.crearSesion(res, u.id, req.secure, u.rol);
   log(u.id, 'login');
   res.redirect('/');
 });
@@ -54,6 +55,7 @@ app.post('/logout', (req, res) => { A.cerrarSesion(req, res); res.redirect('/log
 // ---------- Inicio ----------
 app.get('/', LOGUEADO, (req, res) => {
   if (req.user.rol === 'admin') return res.redirect('/ordenes');
+  if (!req.query.clasico) return res.redirect('/campo');
   const cs = db.prepare(`SELECT c.*, (SELECT count(*) FROM miembros m WHERE m.cuadrilla_id=c.id) n,
      (SELECT count(*) FROM miembros m WHERE m.cuadrilla_id=c.id AND m.confirmado_en IS NOT NULL) f
      FROM cuadrillas c WHERE c.creado_por=? AND c.fecha>=date('now','localtime','-7 days') ORDER BY c.fecha DESC, c.id DESC`).all(req.user.id);
@@ -167,7 +169,7 @@ app.post('/cuadrillas', LOGUEADO, (req, res) => {
   let d;
   try { d = leerCuadrilla(req.body); } catch (e) { return volver(res, '/cuadrillas/nueva', 'err', e.message); }
   const id = tx(() => {
-    const id = Number(db.prepare('INSERT INTO cuadrillas(fecha,tipo,nota,creado_por) VALUES(?,?,?,?)').run(d.fecha, d.tipo, d.nota, req.user.id).lastInsertRowid);
+    const id = Number(db.prepare('INSERT INTO cuadrillas(fecha,tipo,nota,creado_por,cliente_uid) VALUES(?,?,?,?,?)').run(d.fecha, d.tipo, d.nota, req.user.id, crypto.randomUUID()).lastInsertRowid);
     const ins = db.prepare('INSERT INTO miembros(cuadrilla_id,pos,puesto,bomba,persona_id) VALUES(?,?,?,?,?)');
     d.ms.forEach((m, i) => ins.run(id, i + 1, m.puesto, m.bomba, m.persona_id));
     autoVincular();
@@ -221,7 +223,7 @@ app.get('/cuadrillas/:id', LOGUEADO, (req, res) => {
 });
 
 // Devuelve { ok, msg }
-function confirmar(req, c, miembroId, pin) {
+function confirmar(req, c, miembroId, pin, en = null) {
   const m = db.prepare('SELECT m.*, p.pin_hash, p.nombre FROM miembros m JOIN personas p ON p.id=m.persona_id WHERE m.id=? AND m.cuadrilla_id=?').get(+miembroId, c.id);
   if (!m) return { ok: false, msg: 'Persona no encontrada.' };
   if (m.confirmado_en) return { ok: true, msg: `${m.nombre} ya había confirmado.` };
@@ -231,7 +233,7 @@ function confirmar(req, c, miembroId, pin) {
   if (!A.verify(String(pin || ''), m.pin_hash)) { A.fallo(k); return { ok: false, msg: `PIN incorrecto para ${m.nombre}.` }; }
   A.exito(k);
   const f = db.prepare('SELECT id FROM firmas WHERE persona_id=? ORDER BY principal DESC, id DESC LIMIT 1').get(m.persona_id);
-  db.prepare('UPDATE miembros SET confirmado_en=?, firma_id=? WHERE id=?').run(ahora(), f?.id ?? null, m.id);
+  db.prepare('UPDATE miembros SET confirmado_en=?, firma_id=?, recibido_en=? WHERE id=?').run(en || ahora(), f?.id ?? null, en ? ahora() : null, m.id);
   log(req.user.id, 'confirmación PIN', `cuadrilla ${c.id} persona ${m.persona_id}`);
   return { ok: true, msg: `${m.nombre} confirmó.` };
 }
@@ -296,6 +298,61 @@ app.post('/cuadrillas/:id/eliminar', ADMIN, (req, res) => {
   db.prepare('DELETE FROM cuadrillas WHERE id=?').run(+req.params.id);
   log(req.user.id, 'eliminar cuadrilla', req.params.id);
   volver(res, '/cuadrillas', 'ok', 'Cuadrilla eliminada.');
+});
+
+// ---------- Campo: app del caporal que funciona sin señal ----------
+// El teléfono guarda personal y cuadrillas, registra sin conexión y envía todo al recuperar la señal.
+app.get('/campo', LOGUEADO, (req, res) => {
+  res.setHeader('Cache-Control', 'no-cache');
+  res.sendFile(path.join(__dirname, '..', 'public', 'campo.html'));
+});
+
+function datosCampo(user) {
+  const cs = db.prepare(`SELECT id, cliente_uid uid, fecha, tipo, nota FROM cuadrillas
+     WHERE (creado_por=? OR ?='admin') AND fecha>=date('now','localtime','-90 days') ORDER BY fecha DESC, id DESC`).all(user.id, user.rol);
+  const mq = db.prepare('SELECT pos, puesto, bomba, persona_id, confirmado_en IS NOT NULL c FROM miembros WHERE cuadrilla_id=? ORDER BY pos');
+  return {
+    usuario: { id: user.id, nombre: user.nombre, rol: user.rol, persona_id: user.persona_id },
+    hoy: hoy(), tipos: TIPOS,
+    personas: db.prepare('SELECT id, nombre, puesto, pin_hash IS NOT NULL tp FROM personas WHERE activo=1 ORDER BY nombre').all().map(p => ({ ...p, tp: !!p.tp })),
+    cuadrillas: cs.map(c => ({ uid: c.uid, fecha: c.fecha, tipo: c.tipo, nota: c.nota, miembros: mq.all(c.id).map(m => ({ ...m, c: !!m.c })) })),
+  };
+}
+app.get('/api/campo/datos', LOGUEADO, (req, res) => res.json(datosCampo(req.user)));
+
+// Recibe la cola de operaciones del teléfono. Cada operación es idempotente (se puede reenviar sin duplicar).
+app.post('/api/campo/sincronizar', LOGUEADO, (req, res) => {
+  const ops = Array.isArray(req.body.ops) ? req.body.ops.slice(0, 500) : [];
+  const resultados = [];
+  for (const op of ops) {
+    try {
+      if (op.tipo === 'cuadrilla') {
+        const ya = db.prepare('SELECT id FROM cuadrillas WHERE cliente_uid=?').get(String(op.uid));
+        if (ya) { resultados.push({ id: op.id, ok: true }); continue; }
+        if (op.fecha > hoy()) throw new Error('No se pueden registrar fechas futuras.');
+        const d = leerCuadrilla({ fecha: op.fecha, tipo: op.equipo, nota: op.nota, caporal: op.caporal, mezclador: op.mezclador,
+          bomba: (op.aplicadores || []).map(a => a.bomba), persona: (op.aplicadores || []).map(a => a.persona_id) });
+        tx(() => {
+          const id = Number(db.prepare('INSERT INTO cuadrillas(fecha,tipo,nota,creado_por,cliente_uid) VALUES(?,?,?,?,?)').run(d.fecha, d.tipo, d.nota, req.user.id, String(op.uid)).lastInsertRowid);
+          const ins = db.prepare('INSERT INTO miembros(cuadrilla_id,pos,puesto,bomba,persona_id) VALUES(?,?,?,?,?)');
+          d.ms.forEach((m, i) => ins.run(id, i + 1, m.puesto, m.bomba, m.persona_id));
+          autoVincular();
+          log(req.user.id, 'crear cuadrilla (campo)', `${id} ${d.fecha} ${d.tipo}`);
+        });
+        resultados.push({ id: op.id, ok: true });
+      } else if (op.tipo === 'confirmar') {
+        const c = db.prepare('SELECT * FROM cuadrillas WHERE cliente_uid=?').get(String(op.uid));
+        if (!puedeVer(req, c)) throw new Error('La cuadrilla ya no existe.');
+        const m = db.prepare('SELECT id FROM miembros WHERE cuadrilla_id=? AND pos=?').get(c.id, +op.pos);
+        if (!m) throw new Error('La persona ya no está en la cuadrilla.');
+        // Hora real de la confirmación (la del teléfono si se hizo sin señal), nunca en el futuro
+        const en = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(op.en || '') && op.en <= ahora() ? op.en : ahora();
+        const r = confirmar(req, c, m.id, op.pin, en);
+        resultados.push({ id: op.id, ok: r.ok, msg: r.msg });
+      } else resultados.push({ id: op.id, ok: false, msg: 'Operación desconocida' });
+    } catch (e) { resultados.push({ id: op.id, ok: false, msg: e.message }); }
+  }
+  res.json({ resultados, datos: datosCampo(req.user) });
 });
 
 // ---------- Órdenes (de la bitácora) ----------

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2b1630">
+<title>Campo · SIBA</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/img/icono.png">
+<link rel="apple-touch-icon" href="/img/icono.png">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<header>
+ <div class="top">
+  <span class="logo">SIBA <small>Campo</small></span>
+  <span class="pill" id="red" role="status">Cargando…</span>
+  <form method="post" action="/logout" class="salir" id="f-salir"><span id="quien-soy"></span><button>Salir</button></form>
+ </div>
+ <div class="hero"><h1 id="titulo">Cuadrillas</h1><p id="subtitulo">Registre a la gente una vez por la mañana. Sus firmas aparecen en todas las aplicaciones de ese día.</p></div>
+</header>
+<main>
+ <div id="avisos"></div>
+
+ <!-- Inicio: elegir día y tipo de equipo -->
+ <section id="v-inicio">
+  <div class="card">
+   <label class="dia">Día de la aplicación<input type="date" id="dia"></label>
+   <p class="nota" id="dia-nota"></p>
+   <div class="tipos-hoy" id="tipos"></div>
+  </div>
+  <section class="card"><h2>Recientes</h2><div id="recientes"></div></section>
+ </section>
+
+ <!-- Registrar cuadrilla -->
+ <form id="v-form" class="card" hidden novalidate>
+  <div class="msg ok" id="precarga" hidden></div>
+  <p class="meta" id="form-meta"></p>
+  <div class="fields">
+   <label>Caporal<select id="caporal" required></select></label>
+   <label class="sin-manual">Mezclador<select id="mezclador"></select></label>
+  </div>
+  <h3>Aplicadores</h3>
+  <p class="nota sin-manual">Número de bomba y nombre de cada persona.</p>
+  <div id="filas"></div>
+  <div class="row"><button type="button" class="btn sec" id="add">Agregar aplicador</button></div>
+  <p class="aviso" id="form-error" role="alert"></p>
+  <div class="row"><button type="button" class="btn sec" id="cancelar">Volver</button><button class="btn acc" id="guardar">Guardar cuadrilla</button></div>
+  <p class="nota">Después de guardar, la cuadrilla ya no se puede modificar desde este usuario. Revise antes de guardar.</p>
+ </form>
+
+ <!-- Confirmación con PIN -->
+ <section id="v-conf" class="card rapido" hidden>
+  <div class="prog"><i id="barra"></i></div><p class="nota" id="cuenta"></p>
+  <div id="turno"><p class="rol" id="rol"></p><p class="quien" id="quien"></p>
+   <div class="puntos" id="puntos" aria-live="polite"><i></i><i></i><i></i><i></i></div><p class="aviso" id="aviso" role="alert"></p>
+   <div class="teclado" id="teclado"></div></div>
+  <div id="fin" hidden><p class="quien">Listo</p><p class="nota" id="fin-nota"></p></div>
+  <ol class="lista-conf" id="lista"></ol>
+  <div class="row"><button type="button" class="btn sec" id="volver">Volver al inicio</button></div>
+ </section>
+</main>
+<script src="/campo.js"></script>
+</body>
+</html>

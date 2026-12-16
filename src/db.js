@@ -107,6 +107,13 @@ CREATE INDEX IF NOT EXISTS ix_ordenes_fecha ON ordenes(fecha);
 CREATE INDEX IF NOT EXISTS ix_cuadrillas_fecha ON cuadrillas(fecha, tipo);
 `);
 
+// Columnas agregadas después de la primera versión
+for (const sql of [
+  'ALTER TABLE cuadrillas ADD COLUMN cliente_uid TEXT',          // id generado en el teléfono (sincronización sin señal)
+  'ALTER TABLE miembros ADD COLUMN recibido_en TEXT',            // cuándo llegó al servidor una confirmación hecha sin señal
+]) { try { db.exec(sql); } catch { /* ya existe */ } }
+db.exec('CREATE UNIQUE INDEX IF NOT EXISTS ux_cuadrillas_uid ON cuadrillas(cliente_uid)');
+
 const DEFAULTS = {
   empresa_orden: 'Sociedad Productiva, S.A. / Barberena Santa Rosa',
   empresa_boleta: 'Berry Natural S.A',

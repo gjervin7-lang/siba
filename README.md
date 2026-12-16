@@ -20,6 +20,28 @@ la **Orden de aplicación de insumos y fertilizantes (BPA-14)** y el **Listado d
 4. **Imprimir**: en «Órdenes» se marcan una o varias y se imprime la orden, la boleta de aplicadores o ambas.
    Para PDF, elija «Guardar como PDF» en el diálogo de impresión.
 
+## Campo sin señal
+
+El caporal usa la página **/campo** (es su pantalla de inicio). Se puede agregar a la pantalla del teléfono como una app
+(menú del navegador → «Agregar a pantalla de inicio»).
+
+- Después de abrirla **una vez con conexión**, funciona sin señal: el personal y las cuadrillas quedan guardados en el teléfono.
+- Lo que se registra o confirma sin señal queda **pendiente en el teléfono** (arriba se ve «Sin señal · N pendientes»)
+  y se envía solo cuando vuelve la conexión. Enviarlo dos veces no duplica nada.
+- Los PIN escritos sin señal se verifican en el servidor al enviarse. Si alguno estaba mal, el caporal ve un aviso y
+  esa persona queda sin confirmar, para que lo intente de nuevo.
+- La sesión del caporal dura 30 días en su teléfono, para que no tenga que ingresar en campo.
+- Requiere HTTPS en el servidor (el modo sin señal de los navegadores solo funciona con HTTPS o en `localhost`).
+
+## Días anteriores (registros que estaban en papel)
+
+- En la pantalla de campo, el campo **«Día de la aplicación»** permite elegir cualquier fecha pasada; no hay botones extra.
+- La oficina sube las bitácoras de esos días en «Cargar bitácora», con sus fechas reales.
+- **Hora de la firma:** si la persona confirma el mismo día de la aplicación, la boleta muestra solo la firma, sin hora.
+  Si confirma otro día (por ejemplo, al pasar al sistema un registro que estaba en papel), junto a la firma se imprime
+  «conf. dd/mm/aaaa» con la fecha real. Así la boleta no aparenta haberse firmado un día en que no se firmó.
+  Las boletas de papel originales, ya firmadas, son el respaldo de esos días: guárdelas.
+
 ## Instalación
 
 Requiere **Node.js 22.13 o más reciente** (la base de datos SQLite viene incluida en Node).

@@ -88,3 +88,8 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px}
 .teclado button[data-x]{font-size:17px;color:var(--mute)}
 .lista-conf{text-align:left;margin:20px 0 0;padding-left:22px;color:var(--mute)}.lista-conf li{padding:6px 0;cursor:pointer}
 .lista-conf li.si{color:var(--leaf);text-decoration:line-through;cursor:default}.lista-conf li.salto{color:var(--warn)}
+.top .pill{background:#ffffff1f;color:#fff}.top .pill.p-ok{background:#2f6b3a}.top .pill.p-w{background:#8a5200}.top .pill.p-a{background:#c2185b}
+.dia{max-width:260px;margin-bottom:6px}
+.reciente{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}
+.teclado button.x{font-size:17px;color:var(--mute)}
+#v-form.manual .sin-manual{display:none}#v-form.manual .fila{grid-template-columns:minmax(0,1fr) 44px}

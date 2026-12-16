@@ -1,7 +1,8 @@
 const crypto = require('crypto');
 const { db } = require('./db');
 
-const SESSION_HOURS = 12;
+// El caporal trabaja en campo, a veces sin señal: su sesión dura 30 días en el teléfono
+const horasSesion = rol => (rol === 'caporal' ? 30 * 24 : 12);
 
 function hash(secret) {
   const salt = crypto.randomBytes(16);
@@ -24,10 +25,10 @@ function parseCookies(req) {
   return out;
 }
 
-function crearSesion(res, usuarioId, secure) {
-  const token = crypto.randomBytes(32).toString('hex');
-  db.prepare('INSERT INTO sesiones(token,usuario_id,expira) VALUES(?,?,?)').run(token, usuarioId, Date.now() + SESSION_HOURS * 3600e3);
-  res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_HOURS * 3600}${secure ? '; Secure' : ''}`);
+function crearSesion(res, usuarioId, secure, rol) {
+  const token = crypto.randomBytes(32).toString('hex'), hrs = horasSesion(rol);
+  db.prepare('INSERT INTO sesiones(token,usuario_id,expira) VALUES(?,?,?)').run(token, usuarioId, Date.now() + hrs * 3600e3);
+  res.setHeader('Set-Cookie', `sid=${token}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${hrs * 3600}${secure ? '; Secure' : ''}`);
 }
 function cerrarSesion(req, res) {
   const t = parseCookies(req).sid;
@@ -46,7 +47,7 @@ function cargarUsuario(req, res, next) {
   next();
 }
 const requiere = (...roles) => (req, res, next) => {
-  if (!req.user) return res.redirect('/login');
+  if (!req.user) return req.path.startsWith('/api/') ? res.status(401).json({ ok: false, msg: 'Sesión vencida' }) : res.redirect('/login');
   if (roles.length && !roles.includes(req.user.rol)) return res.status(403).send('No tiene permiso para esta acción.');
   next();
 };

@@ -89,8 +89,10 @@ function hojaAplicadores(o, c) {
   const x = k => `<span class="box">${mk[k] ? 'X' : ''}</span>`;
   const firma = m => {
     if (!m.confirmado_en) return '';
-    const hr = m.confirmado_en.slice(11, 16);
-    return m.firma_id ? `<img src="/firmas/${m.firma_id}.png" alt="Firma"><small>${hr}</small>` : `<small>Confirmado ${hr}</small>`;
+    const dia = m.confirmado_en.slice(0, 10);
+    // Confirmado el mismo día de la aplicación: solo la firma. Confirmado otro día: se indica la fecha real.
+    const nota = dia === o.fecha ? '' : `<small>conf. ${fdate(dia)}</small>`;
+    return m.firma_id ? `<img src="/firmas/${m.firma_id}.png" alt="Firma">${nota}` : `<span class="conf-txt">Confirmado</span>${nota}`;
   };
   return `<section class="hoja apl">
   <h1>LISTADO DE FIRMAS DE APLICADORES DE INSUMOS Y FERTILIZANTES</h1>

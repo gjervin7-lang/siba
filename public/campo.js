@@ -1,0 +1,269 @@
+// App de campo del caporal. Funciona sin señal: guarda todo en el teléfono y lo envía al servidor cuando vuelve la conexión.
+(() => {
+  const $ = id => document.getElementById(id);
+  const K = { datos: 'siba.campo.datos', cola: 'siba.campo.cola', avisos: 'siba.campo.avisos' };
+  const leer = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+  const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* almacenamiento lleno o bloqueado */ } };
+  const pad = n => String(n).padStart(2, '0');
+  const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const ahora = () => { const d = new Date(); return `${hoyLocal()} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`; };
+  const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const fdate = s => { const [y, m, d] = s.split('-').map(Number); return `${d} ${MES[m - 1]} ${y}`; };
+  const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
+  const el = (tag, props = {}, ...hijos) => { const e = Object.assign(document.createElement(tag), props); e.append(...hijos); return e; };
+
+  let datos = leer(K.datos, null);          // última copia recibida del servidor
+  let cola = leer(K.cola, []);              // operaciones pendientes de enviar
+  let avisos = leer(K.avisos, []);          // problemas detectados al sincronizar
+  let estadoRed = navigator.onLine ? 'ok' : 'sin';
+  let enviando = null;
+
+  // ---------- Estado visible = datos del servidor + lo pendiente en el teléfono ----------
+  const miCola = () => cola.filter(o => o.usuario === datos?.usuario.id);
+  function cuadrillas() {
+    const cs = (datos?.cuadrillas || []).map(c => ({ ...c, miembros: c.miembros.map(m => ({ ...m })) }));
+    for (const op of miCola()) {
+      if (op.tipo === 'cuadrilla' && !cs.some(c => c.uid === op.uid)) cs.unshift({ uid: op.uid, fecha: op.fecha, tipo: op.equipo, pend: true, miembros: miembrosDe(op) });
+      if (op.tipo === 'confirmar') { const m = cs.find(c => c.uid === op.uid)?.miembros.find(m => m.pos === op.pos); if (m && !m.c) m.c = 'pend'; }
+    }
+    return cs.sort((a, b) => (a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0));
+  }
+  // Mismo orden que usa el servidor: caporal, mezclador, aplicadores
+  function miembrosDe(op) {
+    const ms = [{ puesto: 'Caporal', bomba: null, persona_id: +op.caporal }];
+    if (op.equipo !== 'manual' && op.mezclador) ms.push({ puesto: 'Mezclador', bomba: null, persona_id: +op.mezclador });
+    for (const a of op.aplicadores) ms.push({ puesto: 'Aplicador', bomba: op.equipo === 'manual' ? null : a.bomba, persona_id: +a.persona_id });
+    return ms.map((m, i) => ({ ...m, pos: i + 1, c: false }));
+  }
+  const persona = id => datos.personas.find(p => p.id === id) || { nombre: 'Persona ' + id, tp: false };
+  const rolDe = m => (m.puesto === 'Aplicador' ? (m.bomba ? 'Bomba ' + m.bomba : 'Aplicador') : m.puesto);
+
+  // ---------- Red y sincronización ----------
+  function pintarRed() {
+    const n = miCola().length, r = $('red');
+    r.className = 'pill ' + (estadoRed === 'ok' && !n ? 'p-ok' : estadoRed === 'sesion' ? 'p-a' : 'p-w');
+    r.textContent = estadoRed === 'sesion' ? 'Sesión vencida: ingrese de nuevo' : enviando ? 'Enviando…'
+      : estadoRed === 'sin' ? `Sin señal${n ? ' · ' + n + ' pendiente(s)' : ''}` : n ? `${n} pendiente(s)` : 'En línea · todo enviado';
+  }
+  async function pedir(url, body) {
+    const r = await fetch(url, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+    if (r.status === 401) { estadoRed = 'sesion'; throw new Error('sesion'); }
+    if (!r.ok) throw new Error('servidor');
+    estadoRed = 'ok';
+    return r.json();
+  }
+  function recibir(d) { datos = d; guardar(K.datos, d); }
+
+  // Envía la cola. Devuelve los resultados por id de operación ({} si no hubo conexión).
+  function sincronizar() {
+    if (enviando) return enviando;
+    enviando = (async () => {
+      const res = {};
+      try {
+        // Primero confirma quién tiene la sesión: solo se envía lo que registró ese mismo usuario
+        recibir(await pedir('/api/campo/datos'));
+        const ops = miCola();
+        if (!ops.length) return res;
+        pintarRed();
+        const r = await pedir('/api/campo/sincronizar', { ops });
+        for (const x of r.resultados) {
+          res[x.id] = x;
+          if (!x.ok) {
+            const op = ops.find(o => o.id === x.id);
+            avisos.push({ en: ahora(), msg: `${op?.fecha ? fdate(op.fecha) + ': ' : ''}${x.msg}` });
+          }
+        }
+        const hechas = new Set(r.resultados.map(x => x.id));
+        cola = cola.filter(o => !hechas.has(o.id));
+        guardar(K.cola, cola); guardar(K.avisos, avisos);
+        recibir(r.datos);
+      } catch (e) {
+        if (e.message !== 'sesion') estadoRed = 'sin';
+      } finally { enviando = null; pintarRed(); }
+      return res;
+    })();
+    return enviando;
+  }
+  function encolar(op) { op.id = uid(); op.usuario = datos.usuario.id; cola.push(op); guardar(K.cola, cola); pintarRed(); return op; }
+
+  // ---------- Vistas ----------
+  function ver(v) {
+    for (const x of ['inicio', 'form', 'conf']) $('v-' + x).hidden = x !== v;
+    scrollTo({ top: 0 });
+  }
+  function pintarAvisos() {
+    const box = $('avisos'); box.innerHTML = '';
+    if (estadoRed === 'sesion') box.append(el('div', { className: 'msg err' }, 'Su sesión venció. ', el('a', { href: '/login', textContent: 'Ingrese de nuevo' }), ': lo registrado está guardado en el teléfono y se enviará después.'));
+    if (!avisos.length) return;
+    const d = el('div', { className: 'msg err' }, el('b', { textContent: 'Revise: ' }));
+    avisos.slice(-5).forEach(a => d.append(el('div', { textContent: a.msg })));
+    d.append(el('button', { type: 'button', className: 'btn sec', textContent: 'Entendido', onclick: () => { avisos = []; guardar(K.avisos, avisos); pintarAvisos(); } }));
+    box.append(d);
+  }
+
+  function inicio() {
+    $('titulo').textContent = 'Cuadrillas';
+    const dia = $('dia'); if (!dia.value) dia.value = hoyLocal(); dia.max = hoyLocal();
+    const f = dia.value, cs = cuadrillas();
+    $('dia-nota').textContent = f === hoyLocal() ? 'Hoy. Toque el tipo de equipo.'
+      : `Registrando un día anterior (${fdate(f)}). Si las personas confirman hoy, la boleta indicará la fecha real de la confirmación.`;
+    const tipos = $('tipos'); tipos.innerHTML = '';
+    for (const [k, t] of Object.entries(datos.tipos)) {
+      const ya = cs.find(c => c.fecha === f && c.tipo === k);
+      const a = el('a', { href: '#', className: 'tipo-hoy' + (ya ? ' hecho' : '') }, el('b', { textContent: t }));
+      if (ya) {
+        const n = ya.miembros.length, ok = ya.miembros.filter(m => m.c).length;
+        a.append(el('span', { className: 'pill ' + (ok === n ? 'p-ok' : 'p-w'), textContent: `${ok} de ${n} confirmados` }));
+        a.onclick = e => { e.preventDefault(); confirmarVista(ya.uid); };
+      } else {
+        const base = cs.filter(c => c.tipo === k).find(c => c.fecha <= f) || cs.find(c => c.tipo === k);
+        a.append(el('span', { textContent: base ? `Igual que el ${fdate(base.fecha)} · ${base.miembros.length} personas` : 'Registrar por primera vez' }));
+        a.onclick = e => { e.preventDefault(); formulario(k, f, base); };
+      }
+      tipos.append(a);
+    }
+    const rec = $('recientes'); rec.innerHTML = '';
+    const lista = cs.slice(0, 15);
+    if (!lista.length) rec.append(el('p', { className: 'nota', textContent: 'Todavía no hay cuadrillas registradas.' }));
+    for (const c of lista) {
+      const n = c.miembros.length, ok = c.miembros.filter(m => m.c).length, pend = c.pend || c.miembros.some(m => m.c === 'pend');
+      const fila = el('a', { href: '#', className: 'reciente' }, el('span', { textContent: `${fdate(c.fecha)} · ${datos.tipos[c.tipo]}` }),
+        el('span', { className: 'pill ' + (pend ? 'p-w' : ok === n ? 'p-ok' : 'p-w'), textContent: pend ? 'Pendiente de enviar' : `${ok} de ${n}` }));
+      fila.onclick = e => { e.preventDefault(); confirmarVista(c.uid); };
+      rec.append(fila);
+    }
+    pintarAvisos(); ver('inicio');
+  }
+
+  // Formulario precargado con la última cuadrilla del mismo tipo
+  let form = null;
+  function opciones(sel, valor, vacio) {
+    sel.innerHTML = '';
+    if (vacio) sel.append(el('option', { value: '', textContent: vacio }));
+    for (const p of datos.personas) sel.append(el('option', { value: p.id, textContent: p.nombre, selected: p.id === +valor }));
+  }
+  function fila(m = {}) {
+    const b = el('input', { name: 'bomba', inputMode: 'numeric', maxLength: 6, value: m.bomba || '', ariaLabel: 'Número de bomba' });
+    const s = el('select', { name: 'persona', ariaLabel: 'Nombre' }); opciones(s, m.persona_id, 'Elegir…');
+    const q = el('button', { type: 'button', className: 'icon', ariaLabel: 'Quitar fila', textContent: '×' });
+    const f = el('div', { className: 'fila' }, el('label', { className: 'sin-manual' }, 'Bomba N°', b), el('label', {}, 'Nombre', s), q);
+    q.onclick = () => { if ($('filas').children.length > 1) f.remove(); else { b.value = ''; s.value = ''; } };
+    return f;
+  }
+  function formulario(tipo, fecha, base) {
+    form = { tipo, fecha };
+    const activos = new Set(datos.personas.map(p => p.id));
+    const ms = base ? base.miembros.filter(m => activos.has(m.persona_id)) : [];
+    $('titulo').textContent = 'Registrar cuadrilla';
+    $('form-meta').textContent = `${datos.tipos[tipo]} · ${fdate(fecha)}`;
+    $('precarga').hidden = !base; $('precarga').textContent = base ? `Precargada con la cuadrilla del ${fdate(base.fecha)}. Quite a quien no vino y guarde.` : '';
+    opciones($('caporal'), ms.find(m => m.puesto === 'Caporal')?.persona_id ?? datos.usuario.persona_id, 'Elegir…');
+    opciones($('mezclador'), ms.find(m => m.puesto === 'Mezclador')?.persona_id, 'Elegir…');
+    const apl = ms.filter(m => m.puesto === 'Aplicador');
+    $('filas').innerHTML = ''; (apl.length ? apl : [{}]).forEach(m => $('filas').append(fila(m)));
+    $('v-form').classList.toggle('manual', tipo === 'manual');
+    $('form-error').textContent = '';
+    ver('form');
+  }
+  $('add').onclick = () => { const f = fila(); $('filas').append(f); f.querySelector(form.tipo === 'manual' ? 'select' : 'input').focus(); };
+  $('cancelar').onclick = inicio;
+  $('v-form').onsubmit = e => {
+    e.preventDefault();
+    const manual = form.tipo === 'manual', err = t => { $('form-error').textContent = t; };
+    const aplicadores = [...$('filas').children].map(f => ({ bomba: f.querySelector('[name=bomba]').value.trim(), persona_id: f.querySelector('[name=persona]').value }))
+      .filter(a => a.persona_id).map(a => ({ bomba: manual ? null : a.bomba, persona_id: +a.persona_id }));
+    const caporal = +$('caporal').value, mezclador = manual ? null : +$('mezclador').value || null;
+    if (!caporal) return err('Elija al caporal.');
+    if (!aplicadores.length) return err('Agregue al menos un aplicador.');
+    if (!manual && aplicadores.some(a => !a.bomba)) return err('Falta el número de bomba de algún aplicador.');
+    const ids = [caporal, mezclador, ...aplicadores.map(a => a.persona_id)].filter(Boolean);
+    if (new Set(ids).size !== ids.length) return err('Una persona aparece dos veces.');
+    const bs = aplicadores.map(a => a.bomba).filter(Boolean);
+    if (new Set(bs).size !== bs.length) return err('Hay un número de bomba repetido.');
+    const op = encolar({ tipo: 'cuadrilla', uid: uid(), fecha: form.fecha, equipo: form.tipo, caporal, mezclador, aplicadores });
+    sincronizar();
+    confirmarVista(op.uid);
+  };
+
+  // Confirmación con PIN, pasando el teléfono de mano en mano
+  let conf = null;
+  const teclado = $('teclado');
+  [1, 2, 3, 4, 5, 6, 7, 8, 9].forEach(n => teclado.append(el('button', { type: 'button', textContent: n, value: n })));
+  teclado.append(el('button', { type: 'button', textContent: '⌫', value: 'borrar', ariaLabel: 'Borrar' }), el('button', { type: 'button', textContent: '0', value: '0' }),
+    el('button', { type: 'button', textContent: 'Saltar', value: 'saltar', className: 'x' }));
+
+  function confirmarVista(cuid) {
+    conf = { uid: cuid, pin: '', saltados: new Set(), actual: null, ocupado: false };
+    $('titulo').textContent = 'Confirmar participantes';
+    siguiente(); ver('conf');
+  }
+  const cuadrilla = () => cuadrillas().find(c => c.uid === conf.uid);
+  function siguiente(forzar) {
+    const c = cuadrilla();
+    if (!c) return inicio();
+    conf.actual = forzar || c.miembros.find(m => !m.c && !conf.saltados.has(m.pos) && persona(m.persona_id).tp) || null;
+    conf.pin = ''; puntos(); $('aviso').textContent = '';
+    $('turno').hidden = !conf.actual; $('fin').hidden = !!conf.actual;
+    $('subtitulo').textContent = `${datos.tipos[c.tipo]} · ${fdate(c.fecha)}. Pase el teléfono a cada persona para que escriba su PIN.`;
+    if (conf.actual) { $('rol').textContent = rolDe(conf.actual); $('quien').textContent = persona(conf.actual.persona_id).nombre; }
+    const pend = c.miembros.filter(m => m.c === 'pend').length;
+    $('fin-nota').textContent = (pend ? `${pend} confirmación(es) guardada(s) en el teléfono; se verificarán y enviarán al tener señal. ` : '') +
+      'Las firmas confirmadas aparecen en todas las boletas de ese día con este equipo. Quien no confirmó queda en blanco para firmar a mano.';
+    const n = c.miembros.length, ok = c.miembros.filter(m => m.c).length;
+    $('barra').style.width = (n ? (ok / n) * 100 : 0) + '%';
+    $('cuenta').textContent = `${ok} de ${n} confirmados`;
+    const lista = $('lista'); lista.innerHTML = '';
+    for (const m of c.miembros) {
+      const p = persona(m.persona_id);
+      const li = el('li', { textContent: `${rolDe(m)} · ${p.nombre}${m.c === 'pend' ? ' (en el teléfono)' : ''}${!p.tp && !m.c ? ' (sin PIN registrado)' : ''}` });
+      li.className = m.c ? 'si' : conf.saltados.has(m.pos) ? 'salto' : '';
+      if (!m.c && p.tp) { li.tabIndex = 0; li.onclick = () => { conf.saltados.delete(m.pos); siguiente(m); }; }
+      lista.append(li);
+    }
+  }
+  const puntos = () => $('puntos').querySelectorAll('i').forEach((p, i) => p.classList.toggle('lleno', i < conf.pin.length));
+  async function enviarPin() {
+    conf.ocupado = true;
+    const c = cuadrilla(), m = conf.actual;
+    const op = encolar({ tipo: 'confirmar', uid: c.uid, pos: m.pos, pin: conf.pin, en: ahora(), fecha: c.fecha });
+    const res = await sincronizar();
+    conf.ocupado = false;
+    const r = res[op.id];
+    if (r && !r.ok) {
+      avisos.pop(); guardar(K.avisos, avisos); // se muestra aquí mismo
+      conf.pin = ''; puntos(); $('aviso').textContent = r.msg; return;
+    }
+    siguiente();
+  }
+  function tecla(v) {
+    if (!conf?.actual || conf.ocupado || $('v-conf').hidden) return;
+    if (v === 'borrar') { conf.pin = conf.pin.slice(0, -1); puntos(); return; }
+    if (v === 'saltar') { conf.saltados.add(conf.actual.pos); siguiente(); return; }
+    if (conf.pin.length < 4) { conf.pin += v; puntos(); $('aviso').textContent = ''; if (conf.pin.length === 4) enviarPin(); }
+  }
+  teclado.onclick = e => { const b = e.target.closest('button'); if (b) tecla(b.value); };
+  addEventListener('keydown', e => { if (/^\d$/.test(e.key)) tecla(e.key); else if (e.key === 'Backspace') tecla('borrar'); });
+  $('volver').onclick = () => { $('subtitulo').textContent = 'Registre a la gente una vez por la mañana. Sus firmas aparecen en todas las aplicaciones de ese día.'; inicio(); };
+  $('dia').onchange = inicio;
+  $('f-salir').onsubmit = e => { if (miCola().length && !confirm('Hay registros sin enviar. Si sale, quedan guardados en este teléfono y se enviarán cuando vuelva a ingresar. ¿Salir?')) e.preventDefault(); };
+
+  // ---------- Arranque ----------
+  addEventListener('online', () => { estadoRed = 'ok'; sincronizar().then(refrescar); });
+  addEventListener('offline', () => { estadoRed = 'sin'; pintarRed(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) sincronizar().then(refrescar); });
+  setInterval(() => { if (miCola().length) sincronizar().then(refrescar); }, 60e3);
+  function refrescar() { if (!$('v-inicio').hidden) inicio(); pintarAvisos(); }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+  (async () => {
+    if (datos) { $('quien-soy').textContent = datos.usuario.nombre; inicio(); }
+    await sincronizar();
+    if (!datos) {
+      $('avisos').append(el('div', { className: 'msg err', textContent: 'Para usar el modo sin señal, abra esta página una vez con conexión.' }));
+      pintarRed(); return;
+    }
+    $('quien-soy').textContent = datos.usuario.nombre;
+    if (miCola().length) await sincronizar();
+    if ($('v-conf').hidden && $('v-form').hidden) inicio();
+  })();
+})();

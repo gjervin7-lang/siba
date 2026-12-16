@@ -7,7 +7,7 @@ function layout(req, titulo, cuerpo, { sub = '', scripts = [] } = {}) {
   const u = req.user;
   const nav = !u ? [] : u.rol === 'admin'
     ? [['/ordenes', 'Órdenes'], ['/cuadrillas', 'Cuadrillas'], ['/importar', 'Cargar bitácora'], ['/personal', 'Personal y firmas'], ['/usuarios', 'Usuarios'], ['/config', 'Ajustes']]
-    : [['/', 'Inicio'], ['/cuadrillas/nueva', 'Registrar cuadrilla']];
+    : [['/campo', 'Campo']];
   const actual = req.path;
   const msg = req.query.ok ? `<div class="msg ok" role="status">${h(req.query.ok)}</div>` : req.query.err ? `<div class="msg err" role="alert">${h(req.query.err)}</div>` : '';
   return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

@@ -2,7 +2,8 @@
 const assert = require('assert');
 const { crear } = require('./gas');
 
-const g = crear();
+// Con --unido prueba el archivo único de instalar/ (el que se pega en el editor)
+const g = crear(process.argv.includes('--unido') ? { dirGs: require('path').join(__dirname, '..', 'instalar') } : {});
 g.instalar('admin12345');
 const post = d => g.post(d);
 const ok = (d, msg) => { const r = post(d); assert.ok(r.ok, (msg || d.accion) + ': ' + r.error); return r; };

@@ -9,7 +9,7 @@ const crypto = require('crypto');
 const firmados = buf => [...buf].map(b => (b > 127 ? b - 256 : b));
 const aBuffer = x => (typeof x === 'string' ? Buffer.from(x, 'utf8') : Buffer.from(x.map(b => (b < 0 ? b + 256 : b))));
 
-function crear({ archivo } = {}) {
+function crear({ archivo, dirGs } = {}) {
   // Estado: hojas (texto), propiedades, archivos de Drive. Se puede guardar en un JSON entre reinicios.
   let estado = { hojas: {}, orden: [], props: {}, drive: {} };
   if (archivo && fs.existsSync(archivo)) estado = JSON.parse(fs.readFileSync(archivo, 'utf8'));
@@ -106,7 +106,7 @@ function crear({ archivo } = {}) {
     ContentService: { MimeType: { JSON: 'json', TEXT: 'text' }, createTextOutput: s => ({ setMimeType() { return this; }, getContent: () => s }) },
   };
   vm.createContext(ctx);
-  const dir = path.join(__dirname, '..', 'apps-script');
+  const dir = dirGs || path.join(__dirname, '..', 'apps-script');
   for (const f of fs.readdirSync(dir).filter(f => f.endsWith('.gs')).sort()) vm.runInContext(fs.readFileSync(path.join(dir, f), 'utf8'), ctx, { filename: f });
 
   return {

@@ -5,7 +5,10 @@
   "description": "SIBA: boletas de aplicaciones fitosanitarias. App de campo sin señal, Google Apps Script + Sheets + Drive, páginas en GitHub Pages.",
   "scripts": {
     "dev": "node dev/servidor.js --clave admin12345",
-    "test": "node dev/prueba.js"
+    "test": "node dev/unir.js --revisar && node dev/prueba.js && node dev/prueba.js --unido",
+    "unir": "node dev/unir.js"
   },
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=18"
+  }
 }

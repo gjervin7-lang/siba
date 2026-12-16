@@ -61,11 +61,9 @@ Roles: **Administrador** (todo), **Caporal** (solo la app de campo) y **Visor** 
 
 1. Con la cuenta de Google Workspace de la empresa, cree una hoja de cálculo nueva llamada **SIBA**.
 2. En la hoja: **Extensiones → Apps Script**. Se abre el editor, ya unido a esa hoja.
-3. Cree un archivo de script por cada `.gs` de la carpeta `apps-script/` (botón **+ → Secuencia de comandos**),
-   con el mismo nombre (`Codigo`, `Tablas`, `Seguridad`, `Campo`, `Ordenes`, `Personal`), y pegue su contenido.
-   Borre el `Código.gs` de ejemplo que trae el editor.
-4. En **Configuración del proyecto** (engranaje) marque «Mostrar el archivo de manifiesto appsscript.json»,
-   vuelva al editor y reemplace el contenido de `appsscript.json` con el de esta carpeta (fija la zona horaria de Guatemala).
+3. Borre todo el texto del archivo `Código.gs` que trae el editor y pegue **todo** el contenido de
+   [`instalar/SIBA-servidor.gs`](instalar/SIBA-servidor.gs) (el servidor completo en un solo archivo).
+4. En **Configuración del proyecto** (engranaje), elija la zona horaria **(GMT-06:00) Hora de Centroamérica / Guatemala**.
 5. Guarde, vuelva a la hoja y recárguela. Aparece el menú **SIBA → 1. Instalar / crear administrador**.
    Google pide autorizar el script (Sheets y Drive) la primera vez. Escriba la contraseña del usuario `admin`.
    Se crean las hojas (Usuarios, Personas, Firmas, Cuadrillas, Ordenes, Items…) y la carpeta privada «SIBA Firmas» en su Drive.
@@ -94,7 +92,7 @@ Roles: **Administrador** (todo), **Caporal** (solo la app de campo) y **Visor** 
 ## Actualizar a una versión nueva
 
 - **Páginas**: basta con subir los cambios a GitHub; los teléfonos toman la versión nueva la próxima vez que abren la app con señal.
-- **Servidor**: pegue los `.gs` cambiados en el editor y vaya a **Implementar → Gestionar implementaciones → Editar (lápiz) →
+- **Servidor**: reemplace el texto del editor con el nuevo `instalar/SIBA-servidor.gs` y vaya a **Implementar → Gestionar implementaciones → Editar (lápiz) →
   Versión: Nueva versión → Implementar**. Así la URL no cambia y no hay que tocar `config.js`.
 
 ## Respaldos
@@ -145,7 +143,8 @@ Prueba el servidor: reenvíos sin duplicar, PIN y carnés, días pendientes, bit
 ## Estructura
 
 ```
-apps-script/   servidor (pegar en el editor de Apps Script de la planilla)
+instalar/SIBA-servidor.gs  servidor completo en un solo archivo, para pegar (npm run unir)
+apps-script/   servidor por partes (se edita aquí)
   Codigo.gs      acciones, permisos por rol, ajustes e instalación
   Tablas.gs      hojas de la planilla como tablas
   Seguridad.gs   contraseñas, PIN, tokens, bloqueo por intentos

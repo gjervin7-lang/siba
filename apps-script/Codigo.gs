@@ -29,6 +29,9 @@ function acciones_() {
   'personal.qrNuevo': ['admin', qrNuevo, true],
   'personal.carnes': ['admin', datosCarnes, false],
   'catalogos.importar': ['admin', importarCatalogos, true],
+  'pantes.listar': ['admin', listarPantes, false],
+  'pantes.guardar': ['admin', guardarPante, true],
+  'pantes.eliminar': ['admin', eliminarPante, true],
 
   'firmas.subir': ['admin', subirFirma, true],
   'firmas.principal': ['admin', firmaPrincipal, true],

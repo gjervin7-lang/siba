@@ -33,6 +33,9 @@ function acciones_() {
   'personal.qrNuevo': ['admin', qrNuevo, true],
   'personal.carnes': ['admin', datosCarnes, false],
   'catalogos.importar': ['admin', importarCatalogos, true],
+  'pantes.listar': ['admin', listarPantes, false],
+  'pantes.guardar': ['admin', guardarPante, true],
+  'pantes.eliminar': ['admin', eliminarPante, true],
 
   'firmas.subir': ['admin', subirFirma, true],
   'firmas.principal': ['admin', firmaPrincipal, true],
@@ -810,6 +813,36 @@ function importarCatalogos(u, p) {
   res.personas = nuevas.length;
   registrar(u, 'cargar catálogos', JSON.stringify(res));
   return res;
+}
+
+// ---------- Pantes ----------
+function listarPantes() {
+  var usados = {};
+  leer('Ordenes').forEach(function (o) { usados[o.pante] = (usados[o.pante] || 0) + 1; });
+  return { pantes: leer('Pantes').map(function (x) { return { codigo: x.codigo, area: x.area, empresa: x.empresa, ordenes: usados[x.codigo] || 0 }; })
+    .sort(function (a, b) { return a.codigo.localeCompare(b.codigo, 'es', { numeric: true }); }) };
+}
+
+// p.original: código anterior (si se está corrigiendo un pante que ya existe)
+function guardarPante(u, p) {
+  var codigo = String(p.codigo || '').trim().slice(0, 20), area = p.area === '' || p.area === null || p.area === undefined ? null : Number(p.area);
+  if (!codigo) throw new Error('Escriba el código del pante.');
+  if (area !== null && (isNaN(area) || area < 0)) throw new Error('El área debe ser un número (manzanas).');
+  var original = p.original ? buscar('Pantes', 'codigo', String(p.original)) : null, otro = buscar('Pantes', 'codigo', codigo);
+  if (otro && otro !== original) throw new Error('Ya existe el pante ' + codigo + '.');
+  var datos = { codigo: codigo, area: area, empresa: String(p.empresa || '').trim().slice(0, 80) };
+  if (original) { original.codigo = datos.codigo; original.area = datos.area; original.empresa = datos.empresa; actualizar('Pantes', original); }
+  else insertar('Pantes', [datos]);
+  registrar(u, original ? 'editar pante' : 'agregar pante', codigo);
+  return {};
+}
+
+function eliminarPante(u, p) {
+  var x = buscar('Pantes', 'codigo', String(p.codigo));
+  if (!x) throw new Error('Pante no encontrado.');
+  borrar('Pantes', x);
+  registrar(u, 'eliminar pante', x.codigo);
+  return {};
 }
 
 // ---------- Firmas ----------

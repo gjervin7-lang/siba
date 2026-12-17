@@ -16,7 +16,8 @@ const hoy = g.ctx.hoy(), ayer = g.ctx.sumarDias(hoy, -1);
 prueba('ingreso y contraseña incorrecta', () => {
   assert.strictEqual(post({ accion: 'login', usuario: 'admin', clave: 'mala' }).ok, false);
   assert.strictEqual(post({ accion: 'yo', token: A }).usuario.rol, 'admin');
-  assert.strictEqual(post({ accion: 'yo', token: A.slice(0, -2) + 'aa' }).sesion, true);
+  const falso = A.slice(0, -1) + (A.slice(-1) === 'a' ? 'b' : 'a'); // siempre distinto del verdadero
+  assert.strictEqual(post({ accion: 'yo', token: falso }).sesion, true);
 });
 
 const ids = ['Ana Caporal', 'Beto Mezclador', 'Ciro Aplicador', 'Dina Aplicadora'].map((nombre, i) =>
@@ -84,6 +85,18 @@ prueba('una carga grande pasa el límite de 1000 filas de una hoja nueva', () =>
   const r = ok({ accion: 'ordenes.importar', token: A, ordenes: muchas });
   assert.strictEqual(r.nuevas, 300);
   assert.ok(g.estado.hojas.Items.length > 1000);
+});
+
+prueba('pantes: agregar, corregir, no repetir y eliminar', () => {
+  ok({ accion: 'pantes.guardar', token: A, codigo: '33B', area: 0.8 });
+  assert.match(post({ accion: 'pantes.guardar', token: A, codigo: '33B' }).error, /Ya existe/);
+  assert.match(post({ accion: 'pantes.guardar', token: A, codigo: 'X', area: 'mucho' }).error, /número/);
+  ok({ accion: 'pantes.guardar', token: A, original: '33B', codigo: '33-B', area: 1.25 });
+  ok({ accion: 'catalogos.importar', token: A, pantes: [{ codigo: '7', area: 2 }, { codigo: '33-B', area: 1.5 }] });
+  let ps = ok({ accion: 'pantes.listar', token: A }).pantes;
+  assert.deepStrictEqual(ps.map(x => [x.codigo, x.area]), [['7', 2], ['33-B', 1.5]]);
+  ok({ accion: 'pantes.eliminar', token: A, codigo: '7' });
+  assert.strictEqual(ok({ accion: 'pantes.listar', token: A }).pantes.length, 1);
 });
 
 prueba('cambiar la contraseña cierra las sesiones abiertas', () => {

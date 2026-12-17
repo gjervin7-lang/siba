@@ -1,6 +1,6 @@
 // Guarda la app de campo en el teléfono la primera vez que se abre, para que abra y funcione sin señal.
 // Los datos no pasan por aquí: viajan al servidor de Apps Script y se guardan en el teléfono (localStorage).
-const CACHE = 'siba-campo-v3';
+const CACHE = 'siba-campo-v4';
 const ARCHIVOS = ['./', 'index.html', 'campo.js', 'manifest.webmanifest', '../app.css', '../api.js', '../config.js', '../img/icono.png', '../vendor/jsQR.js']
   .map(f => new URL(f, self.location).href);
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS)).then(() => self.skipWaiting())));

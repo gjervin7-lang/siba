@@ -33,9 +33,14 @@
     const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar ' + src)); document.head.append(s);
   });
 
+  // Filas pegadas desde Excel (columnas separadas por tabulador) o escritas a mano con «;»
+  const filasPegadas = (texto, encabezados) => texto.split(/\r?\n/).map(l => l.split(/\t|;/).map(x => x.trim())).filter(c => c[0])
+    .filter((c, i) => !(i === 0 && encabezados.includes(Bitacora.norm(c[0]))));
+  const puestoDe = t => PUESTOS.find(x => Bitacora.norm(x) === Bitacora.norm(t)) || 'Aplicador';
+
   function nav() {
     const items = usuario.rol === 'admin'
-      ? [['#/ordenes', 'Órdenes'], ['#/cuadrillas', 'Cuadrillas'], ['#/importar', 'Cargar bitácora'], ['#/personal', 'Personal y firmas'], ['#/usuarios', 'Usuarios'], ['#/ajustes', 'Ajustes'], ['campo/', 'App de campo']]
+      ? [['#/ordenes', 'Órdenes'], ['#/cuadrillas', 'Cuadrillas'], ['#/importar', 'Cargar bitácora'], ['#/personal', 'Personal y firmas'], ['#/pantes', 'Pantes'], ['#/usuarios', 'Usuarios'], ['#/ajustes', 'Ajustes'], ['campo/', 'App de campo']]
       : [['#/ordenes', 'Órdenes'], ['#/cuadrillas', 'Cuadrillas']];
     const actual = location.hash.split('?')[0];
     const base = { '#/orden': '#/ordenes', '#/cuadrilla': '#/cuadrillas', '#/persona': '#/personal', '#/firmas-lote': '#/personal' };
@@ -216,8 +221,9 @@
      <label>Archivo<input type="file" id="archivo" accept=".xlsx,.xlsm"></label>
      <label class="chk"><input type="checkbox" id="reemplazar"> Actualizar las boletas que ya existen (si no, solo se agregan las nuevas)</label>
      <div class="row izq"><button type="button" class="btn acc" id="cargar">Cargar</button></div><div id="res"></div></section>
-    <section class="card"><h2>Catálogos de SIBA v4</h2>
-     <p class="nota">Solo al empezar: toma los pantes (con su área) y los nombres del personal del Excel anterior. No carga boletas. Se puede repetir sin duplicar.</p>
+    <section class="card"><h2>Catálogos de SIBA v4 (opcional)</h2>
+     <p class="nota">Atajo para empezar: toma los pantes (con su área) y los nombres del personal del Excel anterior. No carga boletas. Se puede repetir sin duplicar.
+     Si prefiere datos nuevos, no lo use: agregue el personal en <a href="#/personal">Personal y firmas</a> y los pantes en <a href="#/pantes">Pantes</a>.</p>
      <label>Archivo SIBA v4<input type="file" id="archivo-cat" accept=".xlsx,.xlsm"></label>
      <div class="row izq"><button type="button" class="btn sec" id="cargar-cat">Cargar catálogos</button></div><div id="res-cat"></div></section>`);
     const leerArchivo = async id => {
@@ -268,6 +274,11 @@
     <form class="card filtro" id="f-nueva"><label class="crece">Nombre completo<input id="p-nombre" required maxlength="80"></label>
      <label>Puesto habitual<select id="p-puesto">${PUESTOS.map(x => `<option>${x}</option>`).join('')}</select></label>
      <button class="btn acc">Agregar persona</button></form>
+    <details class="card"><summary><b>Agregar varias personas a la vez</b></summary>
+     <p class="nota">Una persona por renglón: nombre completo y, si quiere, el puesto (Aplicador, Mezclador o Caporal) separado por «;».
+     También puede copiar dos columnas de Excel (nombre y puesto) y pegarlas aquí. Si no pone puesto, queda como Aplicador. Los nombres repetidos se ignoran.</p>
+     <label>Personas<textarea id="p-varias" rows="7" placeholder="Juan Pérez; Caporal&#10;María López; Mezclador&#10;Pedro Gómez"></textarea></label>
+     <div class="row izq"><button type="button" class="btn sec" id="p-varias-btn">Agregar todas</button></div></details>
     <section class="card"><div class="tbl"><table class="stack"><thead><tr><th>Nombre</th><th>Puesto</th><th>PIN</th><th>Firmas</th><th>Estado</th><th></th></tr></thead><tbody>
     ${r.personas.map(p => `<tr><td><b>${h(p.nombre)}</b></td><td>${h(p.puesto)}</td><td>${p.tiene_pin ? '<span class="pill p-ok">Registrado</span>' : '<span class="pill p-w">Falta</span>'}</td>
      <td>${p.firmas ? `<span class="pill p-ok">${p.firmas}</span>` : '<span class="pill p-w">Ninguna</span>'}</td><td>${p.activo ? 'Activo' : 'Inactivo'}</td><td><a href="#/persona/${p.id}">Editar</a></td></tr>`).join('') || '<tr><td colspan="6">Todavía no hay personal. Agréguelo aquí o cargue los catálogos de SIBA v4 en «Cargar bitácora».</td></tr>'}
@@ -275,6 +286,11 @@
     $('f-nueva').onsubmit = e => {
       e.preventDefault();
       enviar(e.target.querySelector('button'), async () => { const x = await api('personal.guardar', { nombre: $('p-nombre').value, puesto: $('p-puesto').value }); aviso('ok', 'Persona agregada. Asigne su PIN.'); ir('#/persona/' + x.id); });
+    };
+    $('p-varias-btn').onclick = e => {
+      const personas = filasPegadas($('p-varias').value, ['nombre', 'nombre completo']).map(c => ({ nombre: c[0], puesto: puestoDe(c[1]) }));
+      if (!personas.length) return alert('Escriba al menos un nombre.');
+      enviar(e.target, async () => { const r = await api('catalogos.importar', { personas }); aviso('ok', `${r.personas} persona(s) agregada(s). Asigne a cada una su PIN.`); recargar(); });
     };
   }
 
@@ -358,6 +374,50 @@
     };
   }
 
+  // ---------- Pantes ----------
+  async function vPantes() {
+    const { pantes } = await api('pantes.listar');
+    pagina('Pantes', 'Código y área de cada pante. El área aparece en la orden de aplicación (Pante / Extensión).', `
+    <form class="card filtro" id="f-pante"><label>Código<input id="pa-codigo" required maxlength="20" placeholder="33B"></label>
+     <label>Área (manzanas)<input id="pa-area" inputmode="decimal" placeholder="1.57"></label>
+     <label class="crece">Empresa (opcional)<input id="pa-empresa" maxlength="80"></label>
+     <button class="btn acc">Agregar pante</button></form>
+    <details class="card"><summary><b>Agregar varios pantes a la vez</b></summary>
+     <p class="nota">Un pante por renglón: código y área separados por «;». También puede copiar dos o tres columnas de Excel (código, área y empresa) y pegarlas aquí.
+     Si el pante ya existe, se actualiza su área.</p>
+     <label>Pantes<textarea id="pa-varios" rows="7" placeholder="1; 2.5&#10;2; 1.75&#10;33B; 0.8"></textarea></label>
+     <div class="row izq"><button type="button" class="btn sec" id="pa-varios-btn">Agregar todos</button></div></details>
+    <section class="card"><div class="tbl"><table class="stack"><thead><tr><th>Código</th><th>Área (mz)</th><th>Empresa</th><th>Órdenes</th><th></th></tr></thead><tbody>
+    ${pantes.map(x => `<tr><td><b>${h(x.codigo)}</b></td><td>${x.area ?? ''}</td><td>${h(x.empresa)}</td><td>${x.ordenes}</td>
+     <td><button type="button" class="btn sec" data-editar="${h(x.codigo)}">Editar</button> <button type="button" class="btn sec peligro" data-borrar="${h(x.codigo)}">Eliminar</button></td></tr>`).join('')
+     || '<tr><td colspan="5">Todavía no hay pantes. Agréguelos arriba, uno por uno o varios a la vez.</td></tr>'}
+    </tbody></table></div></section>`);
+    const area = v => (String(v || '').trim() === '' ? null : String(v).trim().replace(',', '.'));
+    let editando = null;
+    $('f-pante').onsubmit = e => {
+      e.preventDefault();
+      enviar(e.target.querySelector('button'), async () => {
+        await api('pantes.guardar', { original: editando, codigo: $('pa-codigo').value, area: area($('pa-area').value), empresa: $('pa-empresa').value });
+        aviso('ok', editando ? 'Pante actualizado.' : 'Pante agregado.'); recargar();
+      });
+    };
+    main.querySelectorAll('[data-editar]').forEach(b => { b.onclick = () => {
+      const x = pantes.find(y => y.codigo === b.dataset.editar);
+      editando = x.codigo; $('pa-codigo').value = x.codigo; $('pa-area').value = x.area ?? ''; $('pa-empresa').value = x.empresa || '';
+      $('f-pante').querySelector('button').textContent = 'Guardar cambios'; $('pa-codigo').focus(); scrollTo({ top: 0, behavior: 'smooth' });
+    }; });
+    main.querySelectorAll('[data-borrar]').forEach(b => { b.onclick = () => {
+      if (!confirm(`¿Eliminar el pante ${b.dataset.borrar}? Las órdenes que lo usan se conservan, pero ya no mostrarán su área.`)) return;
+      enviar(b, async () => { await api('pantes.eliminar', { codigo: b.dataset.borrar }); aviso('ok', 'Pante eliminado.'); recargar(); });
+    }; });
+    $('pa-varios-btn').onclick = e => {
+      const lista = filasPegadas($('pa-varios').value, ['pante', 'codigo', 'código']).map(c => ({ codigo: c[0], area: area(c[1]) === null ? null : +area(c[1]), empresa: c[2] || '' }));
+      if (!lista.length) return alert('Escriba al menos un pante.');
+      if (lista.some(x => Number.isNaN(x.area))) return alert('Revise el área: debe ser un número, por ejemplo 1.57');
+      enviar(e.target, async () => { const r = await api('catalogos.importar', { pantes: lista }); aviso('ok', `${r.pantes} pante(s) guardado(s).`); recargar(); });
+    };
+  }
+
   // ---------- Usuarios ----------
   async function vUsuarios() {
     const r = await api('usuarios.listar');
@@ -405,7 +465,7 @@
   const RUTAS = [
     [/^#\/ordenes$/, vOrdenes], [/^#\/orden\/(\d+)$/, vOrden],
     [/^#\/cuadrillas$/, vCuadrillas], [/^#\/cuadrilla\/([\w-]+)$/, vCuadrilla], [/^#\/cuadrilla-editar\/([\w-]+)$/, vCuadrillaEditar, 'admin'],
-    [/^#\/importar$/, vImportar, 'admin'], [/^#\/personal$/, vPersonal, 'admin'], [/^#\/persona\/(\d+)$/, vPersona, 'admin'], [/^#\/firmas-lote$/, vFirmasLote, 'admin'],
+    [/^#\/importar$/, vImportar, 'admin'], [/^#\/personal$/, vPersonal, 'admin'], [/^#\/persona\/(\d+)$/, vPersona, 'admin'], [/^#\/firmas-lote$/, vFirmasLote, 'admin'], [/^#\/pantes$/, vPantes, 'admin'],
     [/^#\/usuarios$/, vUsuarios, 'admin'], [/^#\/ajustes$/, vAjustes, 'admin'],
   ];
   async function router() {

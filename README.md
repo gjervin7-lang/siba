@@ -83,7 +83,9 @@ Roles: **Administrador** (todo), **Caporal** (solo la app de campo) y **Visor** 
 ### 3. Primeros pasos
 
 1. Ingrese al tablero con `admin`.
-2. **Cargar bitácora → Catálogos de SIBA v4**: suba el Excel anterior para traer los pantes (con su área) y el personal. No trae boletas.
+2. **Pantes**: agregue cada pante con su área en manzanas, uno por uno o pegando varios a la vez desde Excel (código y área).
+   **Personal y firmas → Agregar varias personas**: pegue los nombres (y el puesto si quiere), uno por renglón.
+   *(Atajo opcional: «Cargar bitácora → Catálogos de SIBA v4» trae los pantes y el personal del Excel anterior.)*
 3. **Personal y firmas**: asigne a cada persona su PIN (que lo elija en privado), suba las firmas e imprima los carnés.
 4. **Usuarios**: cree un usuario *Caporal* para cada caporal, vinculado con su persona, y si quiere usuarios *Visor* para consulta.
 5. **Ajustes**: revise los textos de empresa, cultivo y versión del formato.

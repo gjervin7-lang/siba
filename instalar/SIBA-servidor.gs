@@ -54,9 +54,17 @@ function doGet() {
 }
 
 function doPost(e) {
-  var r;
-  try { r = atender(JSON.parse(e.postData.contents)); }
-  catch (err) { r = { ok: false, error: 'Pedido inválido.' }; }
+  var r, p;
+  try { p = JSON.parse(e.postData.contents); }
+  catch (err) { p = null; }
+  if (!p) r = { ok: false, error: 'Pedido inválido.' };
+  else {
+    try { r = atender(p); }
+    catch (err) {
+      var m = err && err.message ? err.message : String(err);
+      r = { ok: false, error: 'Error del servidor: ' + m + (/is not defined|no está definid/i.test(m) ? ' — Falta código: pegue el archivo completo instalar/SIBA-servidor.gs.' : '') };
+    }
+  }
   return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
 }
 

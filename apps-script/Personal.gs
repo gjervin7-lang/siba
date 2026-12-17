@@ -200,7 +200,7 @@ function imagenesFirmas_(ids) {
 function verFirmas(u, p) { return { firmas: imagenesFirmas_((p.ids || []).slice(0, 200).map(Number)) }; }
 
 // ---------- Usuarios ----------
-var ROLES = { admin: 'Administrador', caporal: 'Caporal (solo ingreso de cuadrillas)', visor: 'Visor (solo consulta)' };
+var ROLES = { admin: 'Administrador', caporal: 'Caporal (solo ingreso de grupos)', visor: 'Visor (solo consulta)' };
 
 function listarUsuarios() {
   var ps = nombresPersonas_();

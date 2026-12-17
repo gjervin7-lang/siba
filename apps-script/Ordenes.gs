@@ -67,7 +67,7 @@ function vincularOrden(u, p) {
   var o = buscar('Ordenes', 'numero', Number(p.numero));
   if (!o) throw new Error('Orden no encontrada.');
   if (p.uid) {
-    if (!buscar('Cuadrillas', 'uid', String(p.uid))) throw new Error('Cuadrilla no encontrada.');
+    if (!buscar('Cuadrillas', 'uid', String(p.uid))) throw new Error('Grupo no encontrado.');
     o.cuadrilla_uid = String(p.uid); o.vinculo_manual = 1;
   } else { o.cuadrilla_uid = ''; o.vinculo_manual = 0; }
   actualizar('Ordenes', o);
@@ -108,7 +108,7 @@ function importarOrdenes(u, p) {
       return { numero: numero, pos: n + 1, tipo_insumo: i.tipo_insumo, insumo: i.insumo, ia: i.ia, dosis: i.dosis, ud_dosis: i.ud_dosis, toneles: i.toneles,
         total: i.total, ud_total: i.ud_total, proposito: i.proposito, dias_cosecha: i.dias_cosecha, reingreso: i.reingreso, marca: i.marca };
     });
-    if (!tipo) res.avisos.push('Boleta ' + numero + ': no reconocí el equipo "' + (e.equipo || '') + '"; vincule la cuadrilla a mano.');
+    if (!tipo) res.avisos.push('Boleta ' + numero + ': no reconocí el equipo "' + (e.equipo || '') + '"; vincule el grupo a mano.');
   });
   if (res.nuevas || res.actualizadas) {
     its = its.filter(function (i) { return !cambiados[i.numero]; });

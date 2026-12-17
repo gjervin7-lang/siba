@@ -112,7 +112,7 @@
   }
 
   function inicio() {
-    $('titulo').textContent = 'Cuadrillas';
+    $('titulo').textContent = 'Grupos';
     const dia = $('dia'); if (!dia.value) dia.value = hoyLocal(); dia.max = hoyLocal();
     const f = dia.value, cs = cuadrillas();
     $('dia-nota').textContent = f === hoyLocal() ? 'Hoy. Toque el tipo de equipo.'
@@ -134,7 +134,7 @@
     }
     const rec = $('recientes'); rec.innerHTML = '';
     const lista = cs.slice(0, 15);
-    if (!lista.length) rec.append(el('p', { className: 'nota', textContent: 'Todavía no hay cuadrillas registradas.' }));
+    if (!lista.length) rec.append(el('p', { className: 'nota', textContent: 'Todavía no hay grupos registrados.' }));
     for (const c of lista) {
       const n = c.miembros.length, ok = c.miembros.filter(m => m.c).length, pend = c.pend || c.miembros.some(m => m.c === 'pend');
       const fila = el('a', { href: '#', className: 'reciente' }, el('span', { textContent: `${fdate(c.fecha)} · ${datos.tipos[c.tipo]}` }),
@@ -164,9 +164,9 @@
     form = { tipo, fecha };
     const activos = new Set(datos.personas.map(p => p.id));
     const ms = base ? base.miembros.filter(m => activos.has(m.persona_id)) : [];
-    $('titulo').textContent = 'Registrar cuadrilla';
+    $('titulo').textContent = 'Registrar grupo';
     $('form-meta').textContent = `${datos.tipos[tipo]} · ${fdate(fecha)}`;
-    $('precarga').hidden = !base; $('precarga').textContent = base ? `Precargada con la cuadrilla del ${fdate(base.fecha)}. Quite a quien no vino y guarde.` : '';
+    $('precarga').hidden = !base; $('precarga').textContent = base ? `Precargado con el grupo del ${fdate(base.fecha)}. Quite a quien no vino y guarde.` : '';
     opciones($('caporal'), ms.find(m => m.puesto === 'Caporal')?.persona_id ?? datos.usuario.persona_id, 'Elegir…');
     opciones($('mezclador'), ms.find(m => m.puesto === 'Mezclador')?.persona_id, 'Elegir…');
     const apl = ms.filter(m => m.puesto === 'Aplicador');
@@ -293,7 +293,7 @@
     const h = await huella(texto), p = datos.personas.find(p => p.qr === h);
     if (!p) { msg.textContent = 'Carné no reconocido. Puede ser un carné reemplazado.'; return; }
     const m = c.miembros.find(m => m.persona_id === p.id);
-    if (!m) { msg.textContent = `${p.nombre} no está en esta cuadrilla.`; return; }
+    if (!m) { msg.textContent = `${p.nombre} no está en este grupo.`; return; }
     const extra = pendientesDe(p.id, c);
     if (m.c && !extra.length) { msg.textContent = `${p.nombre} ya estaba confirmado.`; return; }
     const op = encolar({ tipo: 'confirmar', uid: c.uid, pos: m.pos, qr: texto, en: ahora(), fecha: c.fecha, extra: extra.map(({ uid, pos }) => ({ uid, pos })) });
@@ -303,7 +303,7 @@
     lector.n++;
     msg.textContent = `✓ ${p.nombre}${extra.length ? ` · ${extra.length + 1} días` : ''}${r ? '' : ' (guardado en el teléfono)'}`;
     const n = c.miembros.length, ok = cuadrilla().miembros.filter(m => m.c).length;
-    $('lector-cuenta').textContent = `${ok} de ${n} confirmados en esta cuadrilla`;
+    $('lector-cuenta').textContent = `${ok} de ${n} confirmados en este grupo`;
   }
   $('escanear').onclick = abrirLector;
   $('lector-fin').onclick = cerrarLector;

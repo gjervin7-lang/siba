@@ -40,8 +40,8 @@
 
   function nav() {
     const items = usuario.rol === 'admin'
-      ? [['#/ordenes', 'Órdenes'], ['#/cuadrillas', 'Cuadrillas'], ['#/importar', 'Cargar bitácora'], ['#/personal', 'Personal y firmas'], ['#/pantes', 'Pantes'], ['#/usuarios', 'Usuarios'], ['#/ajustes', 'Ajustes'], ['campo/', 'App de campo']]
-      : [['#/ordenes', 'Órdenes'], ['#/cuadrillas', 'Cuadrillas']];
+      ? [['#/ordenes', 'Órdenes'], ['#/cuadrillas', 'Grupos'], ['#/importar', 'Cargar bitácora'], ['#/personal', 'Personal y firmas'], ['#/pantes', 'Pantes'], ['#/usuarios', 'Usuarios'], ['#/ajustes', 'Ajustes'], ['campo/', 'App de campo']]
+      : [['#/ordenes', 'Órdenes'], ['#/cuadrillas', 'Grupos']];
     const actual = location.hash.split('?')[0];
     const base = { '#/orden': '#/ordenes', '#/cuadrilla': '#/cuadrillas', '#/persona': '#/personal', '#/firmas-lote': '#/personal' };
     const raiz = Object.keys(base).find(k => actual.startsWith(k + '/')) ? base[Object.keys(base).find(k => actual.startsWith(k + '/'))] : actual;
@@ -75,7 +75,7 @@
     pagina('Órdenes de aplicación', 'Salen de la bitácora cargada. Cada una se imprime junto con su boleta de aplicadores.', `
     <div class="kpis"><div class="kpi"><b>${r.total}</b><span>órdenes en el sistema</span></div>
      <div class="kpi"><b>${r.ordenes.length}</b><span>en el periodo elegido</span></div>
-     <div class="kpi"><b class="${r.sin_cuadrilla ? 'warn' : ''}">${r.sin_cuadrilla}</b><span>sin cuadrilla vinculada</span></div></div>
+     <div class="kpi"><b class="${r.sin_cuadrilla ? 'warn' : ''}">${r.sin_cuadrilla}</b><span>sin grupo vinculado</span></div></div>
     <form class="filtro card" id="f-filtro">
      <label>Desde<input type="date" id="f-desde" value="${h(r.desde)}"></label>
      <label>Hasta<input type="date" id="f-hasta" value="${h(r.hasta)}"></label>
@@ -85,10 +85,10 @@
      <div class="row izq"><b>Imprimir selección:</b>
       <select id="doc" aria-label="Documento"><option value="ambos">Orden + boleta de aplicadores</option><option value="orden">Solo orden de aplicación</option><option value="aplicadores">Solo boleta de aplicadores</option></select>
       <button type="button" class="btn acc" id="imprimir">Imprimir</button><label class="chk"><input type="checkbox" id="todos"> Seleccionar todas</label></div>
-     <div class="tbl"><table class="stack"><thead><tr><th></th><th>N°</th><th>Fecha</th><th>Pante</th><th>Trabajo / equipo</th><th>Productos</th><th>Cuadrilla</th><th></th></tr></thead><tbody>
+     <div class="tbl"><table class="stack"><thead><tr><th></th><th>N°</th><th>Fecha</th><th>Pante</th><th>Trabajo / equipo</th><th>Productos</th><th>Grupo</th><th></th></tr></thead><tbody>
      ${r.ordenes.map(o => `<tr><td><input type="checkbox" class="sel" value="${o.numero}" aria-label="Seleccionar orden ${o.numero}"></td><td><b>${o.numero}</b></td><td>${fdate(o.fecha)}</td><td>${h(o.pante)}</td>
       <td>${h(o.trabajo)}<div class="ia">${h(o.equipo)}</div></td><td>${o.np}</td>
-      <td>${o.cuadrilla_uid ? `<span class="pill ${o.f === o.n ? 'p-ok' : 'p-w'}">${o.f} de ${o.n} firmas</span>` : '<span class="pill p-a">Sin cuadrilla</span>'}</td>
+      <td>${o.cuadrilla_uid ? `<span class="pill ${o.f === o.n ? 'p-ok' : 'p-w'}">${o.f} de ${o.n} firmas</span>` : '<span class="pill p-a">Sin grupo</span>'}</td>
       <td><a href="#/orden/${o.numero}">Ver</a></td></tr>`).join('') || '<tr><td colspan="8">No hay órdenes en este periodo. Cargue la bitácora en «Cargar bitácora».</td></tr>'}
      </tbody></table></div></section>`);
     $('f-filtro').onsubmit = e => { e.preventDefault(); ir(`#/ordenes?desde=${$('f-desde').value}&hasta=${$('f-hasta').value}&q=${encodeURIComponent($('f-q').value)}`); };
@@ -111,11 +111,11 @@
      <div class="tbl"><table class="stack"><thead><tr><th>Producto</th><th>Tipo</th><th>Dosis</th><th>Toneles</th><th>Total</th><th>Cosecha</th><th>Reingreso</th></tr></thead><tbody>
      ${o.items.map(i => `<tr><td><b>${h(i.insumo)}</b><div class="ia">${h(i.ia)}</div></td><td>${h(i.tipo_insumo)}</td><td>${i.dosis ?? ''} ${h(i.ud_dosis)}</td><td>${i.toneles ?? ''}</td><td>${i.total ?? ''} ${h(i.ud_total)}</td><td>${i.dias_cosecha ?? 0} d</td><td>${i.reingreso ?? 0} h</td></tr>`).join('')}
      </tbody></table></div></section>
-    <section class="card"><h2>Cuadrilla</h2>
-     ${o.cuadrilla_uid ? `<p>${o.miembros.map(m => `${h(rolDe(m))}: ${h(m.nombre)} ${m.confirmado_en ? '✓' : ''}`).join(' · ')}</p><p><a href="#/cuadrilla/${o.cuadrilla_uid}">Abrir cuadrilla</a></p>`
-       : '<p class="nota">No hay cuadrilla vinculada. Se vincula sola con la cuadrilla del mismo día y tipo de equipo, o elija una abajo.</p>'}
+    <section class="card"><h2>Grupo</h2>
+     ${o.cuadrilla_uid ? `<p>${o.miembros.map(m => `${h(rolDe(m))}: ${h(m.nombre)} ${m.confirmado_en ? '✓' : ''}`).join(' · ')}</p><p><a href="#/cuadrilla/${o.cuadrilla_uid}">Abrir grupo</a></p>`
+       : '<p class="nota">No hay grupo vinculado. Se vincula solo con el grupo del mismo día y tipo de equipo, o elija uno abajo.</p>'}
      ${admin ? `<form class="filtro" id="f-vinc"><label class="crece">Vincular con
-      <select id="cuadrilla"><option value="">Ninguna (volver a automático)</option>
+      <select id="cuadrilla"><option value="">Ninguno (volver a automático)</option>
       ${cuadrillas.map(c => `<option value="${h(c.uid)}"${c.uid === o.cuadrilla_uid ? ' selected' : ''}>${fdate(c.fecha)} · ${h(tipos[c.tipo])} · ${c.n} personas</option>`).join('')}</select></label>
       <button class="btn sec">Guardar vínculo</button></form>` : ''}
     </section>
@@ -130,12 +130,12 @@
   // ---------- Cuadrillas ----------
   async function vCuadrillas(_, q) {
     const r = await api('cuadrillas.listar', { desde: q.get('desde') });
-    pagina('Cuadrillas', 'Lo que registran los caporales cada mañana, con sus confirmaciones.', `
-    <div class="row izq">${usuario.rol === 'admin' ? '<a class="btn acc" href="#/cuadrilla-editar/nueva">Registrar cuadrilla</a>' : ''}
+    pagina('Grupos', 'Lo que registran los caporales cada mañana, con sus confirmaciones.', `
+    <div class="row izq">${usuario.rol === 'admin' ? '<a class="btn acc" href="#/cuadrilla-editar/nueva">Registrar grupo</a>' : ''}
      <form class="filtro" id="f-desde"><label>Desde<input type="date" id="desde" value="${h(r.desde)}"></label><button class="btn sec">Filtrar</button></form></div>
     <section class="card"><div class="tbl"><table class="stack"><thead><tr><th>Fecha</th><th>Tipo</th><th>Registró</th><th>Confirmadas</th><th>Órdenes vinculadas</th><th></th></tr></thead><tbody>
     ${r.cuadrillas.map(c => `<tr><td>${fdate(c.fecha)}</td><td>${h(r.tipos[c.tipo])}</td><td>${h(c.creador)}</td><td><span class="pill ${c.f === c.n ? 'p-ok' : 'p-w'}">${c.f} de ${c.n}</span></td>
-     <td>${c.ordenes.length ? h(c.ordenes.join(', ')) : '<span class="pill p-w">Sin orden</span>'}</td><td><a href="#/cuadrilla/${h(c.uid)}">Abrir</a></td></tr>`).join('') || '<tr><td colspan="6">No hay cuadrillas en este periodo.</td></tr>'}
+     <td>${c.ordenes.length ? h(c.ordenes.join(', ')) : '<span class="pill p-w">Sin orden</span>'}</td><td><a href="#/cuadrilla/${h(c.uid)}">Abrir</a></td></tr>`).join('') || '<tr><td colspan="6">No hay grupos en este periodo.</td></tr>'}
     </tbody></table></div></section>`);
     $('f-desde').onsubmit = e => { e.preventDefault(); ir('#/cuadrillas?desde=' + $('desde').value); };
   }
@@ -145,7 +145,7 @@
     const admin = usuario.rol === 'admin';
     const ids = c.miembros.filter(m => m.confirmado_en && m.firma_id).map(m => m.firma_id);
     const firmas = ids.length ? (await api('firmas.ver', { ids })).firmas : {};
-    pagina(`Cuadrilla del ${fdate(c.fecha)}`, 'Confirmación de participantes', `
+    pagina(`Grupo del ${fdate(c.fecha)}`, 'Confirmación de participantes', `
     <section class="card">
      <p class="meta">${h(c.tipos[c.tipo])} · registró ${h(c.creador)} · ${h(c.creado_en)}${c.nota ? ' · ' + h(c.nota) : ''}</p>
      <p class="meta">Órdenes vinculadas: ${c.ordenes.length ? c.ordenes.map(n => `<a href="#/orden/${n}">N° ${n}</a>`).join(', ') : 'ninguna todavía. Se vinculará sola al cargar la bitácora de ese día.'}</p>
@@ -158,7 +158,7 @@
        ${!m.tiene_firma && m.tiene_pin ? '<small class="nota">Sin firma registrada: se imprimirá el espacio vacío.</small>' : ''}</div>`).join('')}</div>
      <p class="nota">Cada persona confirma con su PIN o su carné QR que participa en la aplicación. Solo entonces su firma registrada aparece en la boleta. Si alguien no confirma, su espacio se imprime vacío para firmar a mano.</p>
     </section>
-    ${admin ? `<div class="row izq"><a class="btn sec" href="#/cuadrilla-editar/${h(c.uid)}">Modificar cuadrilla</a><button type="button" class="btn sec peligro" id="eliminar">Eliminar</button></div>` : ''}`);
+    ${admin ? `<div class="row izq"><a class="btn sec" href="#/cuadrilla-editar/${h(c.uid)}">Modificar grupo</a><button type="button" class="btn sec peligro" id="eliminar">Eliminar</button></div>` : ''}`);
     if (!admin) return;
     main.querySelectorAll('form.pin').forEach(f => { f.onsubmit = e => {
       e.preventDefault();
@@ -168,8 +168,8 @@
       });
     }; });
     $('eliminar').onclick = e => {
-      if (!confirm('¿Eliminar esta cuadrilla? Sus confirmaciones se pierden y las órdenes quedan sin vincular.')) return;
-      enviar(e.target, async () => { await api('cuadrillas.eliminar', { uid: c.uid }); aviso('ok', 'Cuadrilla eliminada.'); ir('#/cuadrillas'); });
+      if (!confirm('¿Eliminar este grupo? Sus confirmaciones se pierden y las órdenes quedan sin vincular.')) return;
+      enviar(e.target, async () => { await api('cuadrillas.eliminar', { uid: c.uid }); aviso('ok', 'Grupo eliminado.'); ir('#/cuadrillas'); });
     };
   }
 
@@ -184,7 +184,7 @@
     const fila = m => `<div class="fila"><label class="sin-manual">Bomba N°<input name="bomba" inputmode="numeric" maxlength="6" value="${h(m.bomba || '')}"></label>
       <label>Nombre<select name="persona">${opciones(ps, m.persona_id, 'Elegir…')}</select></label>
       <button type="button" class="icon quitar" aria-label="Quitar fila">×</button></div>`;
-    pagina(nueva ? 'Registrar cuadrilla' : 'Modificar cuadrilla', 'Puestos, bombas y personas que aplican ese día.', `
+    pagina(nueva ? 'Registrar grupo' : 'Modificar grupo', 'Puestos, bombas y personas que aplican ese día.', `
     <form class="card${c.tipo === 'manual' ? ' manual' : ''}" id="fc" novalidate>
      <div class="fields"><label>Fecha de aplicación<input type="date" id="fecha" value="${h(c.fecha)}" max="${hoyLocal()}" required></label></div>
      <fieldset class="tipos"><legend>Tipo de equipo</legend>
@@ -195,7 +195,7 @@
      <div id="filas">${(apl.length ? apl : [{}]).map(fila).join('')}</div>
      <div class="row"><button type="button" class="btn sec" id="add">Agregar aplicador</button></div>
      <label>Nota (opcional)<input id="nota" value="${h(c.nota || '')}" maxlength="200"></label>
-     <div class="row"><button class="btn acc">${nueva ? 'Guardar cuadrilla' : 'Guardar cambios'}</button></div>
+     <div class="row"><button class="btn acc">${nueva ? 'Guardar grupo' : 'Guardar cambios'}</button></div>
      ${nueva ? '' : '<p class="nota">Si cambia la persona o la bomba de una fila, esa persona tendrá que confirmar de nuevo.</p>'}</form>`);
     const fc = $('fc'), filas = $('filas');
     const quitar = () => filas.querySelectorAll('.quitar').forEach(b => { b.onclick = () => { if (filas.children.length > 1) b.closest('.fila').remove(); }; });
@@ -207,7 +207,7 @@
       const tipo = (fc.querySelector('[name=tipo]:checked') || {}).value;
       const datos = { uid: nueva ? uid() : c.uid, fecha: $('fecha').value, tipo, caporal: $('caporal').value, mezclador: tipo === 'manual' ? null : $('mezclador').value,
         nota: $('nota').value, aplicadores: [...filas.children].map(f => ({ bomba: f.querySelector('[name=bomba]').value, persona_id: f.querySelector('[name=persona]').value })) };
-      enviar(fc.querySelector('.btn.acc'), async () => { const r = await api('cuadrillas.guardar', datos); aviso('ok', 'Cuadrilla guardada.'); ir('#/cuadrilla/' + r.uid); });
+      enviar(fc.querySelector('.btn.acc'), async () => { const r = await api('cuadrillas.guardar', datos); aviso('ok', 'Grupo guardado.'); ir('#/cuadrilla/' + r.uid); });
     };
   }
 
@@ -244,7 +244,7 @@
           t.avisos.push(...r.avisos);
         }
         res.innerHTML = `<div class="kpis"><div class="kpi"><b>${t.nuevas}</b><span>órdenes nuevas</span></div><div class="kpi"><b>${t.actualizadas}</b><span>actualizadas</span></div>
-         <div class="kpi"><b>${t.omitidas}</b><span>ya existían (sin cambios)</span></div><div class="kpi"><b>${t.vinculadas}</b><span>vinculadas a una cuadrilla</span></div></div>
+         <div class="kpi"><b>${t.omitidas}</b><span>ya existían (sin cambios)</span></div><div class="kpi"><b>${t.vinculadas}</b><span>vinculadas a un grupo</span></div></div>
          <p class="meta">Hoja leída: ${h(hoja)}</p>
          ${t.avisos.length ? `<details><summary>${t.avisos.length} aviso(s)</summary><ul>${t.avisos.slice(0, 200).map(a => `<li>${h(a)}</li>`).join('')}</ul></details>` : ''}
          <div class="row izq"><a class="btn acc" href="#/ordenes">Ver órdenes</a></div>`;
@@ -269,7 +269,7 @@
   // ---------- Personal y firmas ----------
   async function vPersonal() {
     const r = await api('personal.listar');
-    pagina('Personal y firmas', 'Personas que pueden aparecer en una cuadrilla, su PIN, su carné y sus firmas registradas.', `
+    pagina('Personal y firmas', 'Personas que pueden aparecer en un grupo, su PIN, su carné y sus firmas registradas.', `
     <div class="row izq"><a class="btn sec" href="#/firmas-lote">Subir varias firmas a la vez</a><a class="btn sec" href="carnes.html" target="_blank">Imprimir carnés QR</a></div>
     <form class="card filtro" id="f-nueva"><label class="crece">Nombre completo<input id="p-nombre" required maxlength="80"></label>
      <label>Puesto habitual<select id="p-puesto">${PUESTOS.map(x => `<option>${x}</option>`).join('')}</select></label>

@@ -8,23 +8,23 @@ Funciona **sin costo** con herramientas que la empresa ya tiene:
 | Parte | Qué es | Dónde vive |
 |---|---|---|
 | **App de campo** | Página instalable en el teléfono del caporal. Funciona sin señal. | GitHub Pages (`docs/campo/`) |
-| **Tablero** | Oficina: órdenes, cuadrillas, bitácora, personal, firmas, impresión. | GitHub Pages (`docs/`) |
+| **Tablero** | Oficina: órdenes, grupos, bitácora, personal, firmas, impresión. | GitHub Pages (`docs/`) |
 | **Servidor** | Google Apps Script pegado a una hoja de Google Sheets que hace de base de datos. Las firmas van a una carpeta privada de Drive. | Google Workspace (`apps-script/`) |
 
 ## Cómo funciona
 
-1. **El caporal registra la cuadrilla una sola vez por la mañana** (usuario *Caporal*: solo ingresa datos, no modifica).
+1. **El caporal registra el grupo una sola vez por la mañana** (usuario *Caporal*: solo ingresa datos, no modifica).
    Toca el tipo de equipo (*Bombas de motor / Maruyama*, *Mochilas Matabi* o *Fertilización manual*)
-   y la cuadrilla aparece **igual que la última vez**, con las mismas personas y bombas. Solo quita a quien faltó o cambia una bomba, y guarda.
-   En fertilización manual se omiten el mezclador y las bombas. El administrador también puede registrar o corregir una cuadrilla.
+   y el grupo aparece **igual que la última vez**, con las mismas personas y bombas. Solo quita a quien faltó o cambia una bomba, y guarda.
+   En fertilización manual se omiten el mezclador y las bombas. El administrador también puede registrar o corregir un grupo.
 2. **Cada persona confirma con su PIN o su carné QR.** Esa confirmación vale para **todas las aplicaciones del día con ese equipo**:
    su firma registrada aparece en cada boleta. Si alguien no confirma, su espacio se imprime en blanco para firmar a mano.
 3. **La oficina carga la bitácora** (Excel con la hoja `BD_Bitacora` o con los mismos encabezados). El archivo se lee en la computadora;
    al servidor solo viajan los datos. Si no trae «No. Boleta», cada aplicación (misma fecha, pante y equipo) recibe su número.
-   Volver a subir el mismo archivo no duplica. Cada orden se vincula sola con la cuadrilla del **mismo día y tipo de equipo**.
+   Volver a subir el mismo archivo no duplica. Cada orden se vincula sola con el grupo del **mismo día y tipo de equipo**.
 4. **Imprimir**: en «Órdenes» se marcan una o varias y se imprime la orden, la boleta de aplicadores o ambas (o «Guardar como PDF»).
 
-Roles: **Administrador** (todo), **Caporal** (solo la app de campo) y **Visor** (consulta órdenes y cuadrillas, e imprime; no cambia nada).
+Roles: **Administrador** (todo), **Caporal** (solo la app de campo) y **Visor** (consulta órdenes y grupos, e imprime; no cambia nada).
 
 ## Campo sin señal
 
@@ -53,7 +53,7 @@ Roles: **Administrador** (todo), **Caporal** (solo la app de campo) y **Visor** 
 - En la app de campo, **«Día de la aplicación»** permite elegir cualquier fecha pasada; no hay botones extra.
 - La oficina sube las bitácoras de esos días con sus fechas reales.
 - En la boleta se imprime **solo la firma** de quien confirmó, sin fecha ni hora. El sistema guarda cuándo y cómo confirmó
-  (PIN o carné), visible al abrir la cuadrilla, por si un auditor lo solicita. Guarde las boletas de papel originales.
+  (PIN o carné), visible al abrir el grupo, por si un auditor lo solicita. Guarde las boletas de papel originales.
 
 ## Instalación (una sola vez, unos 20 minutos)
 
@@ -121,7 +121,7 @@ Roles: **Administrador** (todo), **Caporal** (solo la app de campo) y **Visor** 
   ver la planilla no permite deducirlos. Bloqueo de 10 minutos tras 5 intentos fallidos.
 - Sesión con token firmado: 12 horas para administradores, 30 días para visores y 60 días para caporales.
   Desactivar un usuario o cambiar su contraseña cierra sus sesiones en todos los teléfonos.
-- Cada acción revisa el rol. El caporal solo ve sus cuadrillas y no puede modificarlas.
+- Cada acción revisa el rol. El caporal solo ve sus grupos y no puede modificarlas.
 - La carpeta de firmas es privada: las imágenes solo salen por el servidor, a usuarios con sesión.
 - Un bloqueo (`LockService`) evita que dos envíos simultáneos se pisen. Cada acción importante queda en la hoja `Registro`.
 
@@ -150,7 +150,7 @@ apps-script/   servidor por partes (se edita aquí)
   Codigo.gs      acciones, permisos por rol, ajustes e instalación
   Tablas.gs      hojas de la planilla como tablas
   Seguridad.gs   contraseñas, PIN, tokens, bloqueo por intentos
-  Campo.gs       cuadrillas, envío desde el teléfono y confirmaciones
+  Campo.gs       grupos de trabajo, envío desde el teléfono y confirmaciones
   Ordenes.gs     órdenes, carga de la bitácora y datos para imprimir
   Personal.gs    personal, firmas en Drive, carnés QR y usuarios
 docs/          páginas (GitHub Pages)

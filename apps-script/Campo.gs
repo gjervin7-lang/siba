@@ -38,7 +38,7 @@ function leerCuadrilla(d) {
   });
   if (!ms.some(function (m) { return m.puesto === 'Aplicador'; })) throw new Error('Agregue al menos un aplicador.');
   var ids = ms.map(function (m) { return m.persona_id; });
-  if (unicos_(ids) !== ids.length) throw new Error('Una persona aparece dos veces en la cuadrilla.');
+  if (unicos_(ids) !== ids.length) throw new Error('Una persona aparece dos veces en el grupo.');
   var bs = ms.filter(function (m) { return m.bomba; }).map(function (m) { return m.bomba; });
   if (unicos_(bs) !== bs.length) throw new Error('Hay un número de bomba repetido.');
   return {
@@ -88,12 +88,12 @@ function sincronizarCampo(u, p) {
           var d = leerCuadrilla({ fecha: op.fecha, tipo: op.equipo, nota: op.nota, caporal: op.caporal, mezclador: op.mezclador, aplicadores: op.aplicadores });
           insertar('Cuadrillas', [{ uid: String(op.uid), fecha: d.fecha, tipo: d.tipo, nota: d.nota, creado_por: u.id, creado_en: ahora(), actualizado_en: ahora(), miembros: d.miembros }]);
           autoVincular();
-          registrar(u, 'crear cuadrilla (campo)', op.uid + ' ' + d.fecha + ' ' + d.tipo);
+          registrar(u, 'crear grupo (campo)', op.uid + ' ' + d.fecha + ' ' + d.tipo);
         }
         resultados.push({ id: op.id, ok: true });
       } else if (op.tipo === 'confirmar') {
         var c = buscar('Cuadrillas', 'uid', String(op.uid));
-        if (!puedeVer(u, c) || u.rol === 'visor') throw new Error('La cuadrilla ya no existe.');
+        if (!puedeVer(u, c) || u.rol === 'visor') throw new Error('El grupo ya no existe.');
         // Hora real de la confirmación (la del teléfono si se hizo sin señal), nunca en el futuro
         var en = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(op.en || '') && op.en <= ahora() ? op.en : ahora();
         var r = confirmar(u, c, Number(op.pos), op.qr ? { qr: op.qr } : { pin: op.pin }, en, op.extra);
@@ -109,7 +109,7 @@ function sincronizarCampo(u, p) {
 function confirmar(u, c, pos, cred, en, extra) {
   var m = null;
   c.miembros.forEach(function (x) { if (x.pos === pos) m = x; });
-  if (!m) return { ok: false, msg: 'La persona ya no está en la cuadrilla.' };
+  if (!m) return { ok: false, msg: 'La persona ya no está en el grupo.' };
   var p = buscar('Personas', 'id', m.persona_id);
   if (!p) return { ok: false, msg: 'Persona no encontrada.' };
   var k = 'pin:' + p.id, metodo;
@@ -138,7 +138,7 @@ function confirmar(u, c, pos, cred, en, extra) {
     actualizar('Cuadrillas', t.c);
     dias++;
   });
-  registrar(u, 'confirmación ' + metodo, 'cuadrilla ' + c.uid + ' persona ' + p.id + ' (' + dias + ' día/s)');
+  registrar(u, 'confirmación ' + metodo, 'grupo ' + c.uid + ' persona ' + p.id + ' (' + dias + ' día/s)');
   if (!dias) return { ok: true, msg: p.nombre + ' ya había confirmado.', dias: 0 };
   return { ok: true, msg: p.nombre + ' confirmó' + (dias > 1 ? ' ' + dias + ' días' : '') + '.', dias: dias };
 }
@@ -167,7 +167,7 @@ function nombresPersonas_() { var m = {}; leer('Personas').forEach(function (p) 
 
 function detalleCuadrilla(u, p) {
   var c = buscar('Cuadrillas', 'uid', String(p.uid));
-  if (!c) throw new Error('Cuadrilla no encontrada.');
+  if (!c) throw new Error('Grupo no encontrado.');
   var ps = nombresPersonas_(), conFirma = {};
   leer('Firmas').forEach(function (f) { conFirma[f.persona_id] = true; });
   var r = resumenCuadrilla_(c, mapaUsuarios_(), ordenesPorCuadrilla_());
@@ -197,10 +197,10 @@ function guardarCuadrillaAdmin(u, p) {
     c.fecha = d.fecha; c.tipo = d.tipo; c.nota = d.nota; c.miembros = d.miembros; c.actualizado_en = ahora();
     actualizar('Cuadrillas', c);
     if (cambioDia) leer('Ordenes').forEach(function (o) { if (o.cuadrilla_uid === uid && !o.vinculo_manual) { o.cuadrilla_uid = ''; actualizar('Ordenes', o); } });
-    registrar(u, 'modificar cuadrilla', uid);
+    registrar(u, 'modificar grupo', uid);
   } else {
     insertar('Cuadrillas', [{ uid: uid, fecha: d.fecha, tipo: d.tipo, nota: d.nota, creado_por: u.id, creado_en: ahora(), actualizado_en: ahora(), miembros: d.miembros }]);
-    registrar(u, 'crear cuadrilla', uid);
+    registrar(u, 'crear grupo', uid);
   }
   autoVincular();
   return { uid: uid };
@@ -208,10 +208,10 @@ function guardarCuadrillaAdmin(u, p) {
 
 function eliminarCuadrilla(u, p) {
   var c = buscar('Cuadrillas', 'uid', String(p.uid));
-  if (!c) throw new Error('Cuadrilla no encontrada.');
+  if (!c) throw new Error('Grupo no encontrado.');
   leer('Ordenes').forEach(function (o) { if (o.cuadrilla_uid === c.uid) { o.cuadrilla_uid = ''; o.vinculo_manual = 0; actualizar('Ordenes', o); } });
   borrar('Cuadrillas', c);
   autoVincular();
-  registrar(u, 'eliminar cuadrilla', c.uid);
+  registrar(u, 'eliminar grupo', c.uid);
   return {};
 }

@@ -57,6 +57,7 @@ fieldset.tipos legend{font-size:14px;font-weight:600;color:var(--mute);margin-bo
 .tipo:has(input:checked){border-color:var(--mora);background:#f3eaf2}
 .fila{display:grid;grid-template-columns:76px minmax(0,1fr) 44px;gap:10px;align-items:end;padding:6px 0}
 form.manual .sin-manual{display:none}
+form .solo-matabi{display:none}form.matabi .solo-matabi{display:grid}
 form.manual .fila{grid-template-columns:minmax(0,1fr) 44px}
 .miembros{display:grid;gap:4px;margin:10px 0}
 .miembro{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid var(--line)}

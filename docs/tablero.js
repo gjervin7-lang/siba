@@ -100,6 +100,10 @@
     };
   }
 
+  // Modalidades de las mochilas Matabi (igual que en el servidor)
+  const MODALIDADES = { fumigacion: 'Fumigación', inyectada: 'Inyectada', tronqueada: 'Tronqueada' };
+  const nombreTipo = (tipos, tipo, mod) => (tipos[tipo] || '') + (tipo === 'matabi' && MODALIDADES[mod] ? ' · ' + MODALIDADES[mod] : '');
+
   async function vOrden([, numero]) {
     const { orden: o, cuadrillas, tipos } = await api('ordenes.detalle', { numero });
     const pc = Math.max(0, ...o.items.map(i => i.dias_cosecha || 0)), re = Math.max(0, ...o.items.map(i => i.reingreso || 0));
@@ -112,11 +116,13 @@
      ${o.items.map(i => `<tr><td><b>${h(i.insumo)}</b><div class="ia">${h(i.ia)}</div></td><td>${h(i.tipo_insumo)}</td><td>${i.dosis ?? ''} ${h(i.ud_dosis)}</td><td>${i.toneles ?? ''}</td><td>${i.total ?? ''} ${h(i.ud_total)}</td><td>${i.dias_cosecha ?? 0} d</td><td>${i.reingreso ?? 0} h</td></tr>`).join('')}
      </tbody></table></div></section>
     <section class="card"><h2>Grupo</h2>
+     ${o.modalidad ? `<p class="meta">Modalidad de la orden (según «Trabajo»): <b>${h(MODALIDADES[o.modalidad])}</b></p>` : ''}
+     ${o.cuadrilla_uid && o.modalidad && o.grupo_modalidad && o.grupo_modalidad !== o.modalidad ? `<div class="msg err">El grupo vinculado es de modalidad ${h(MODALIDADES[o.grupo_modalidad])}, pero la orden es ${h(MODALIDADES[o.modalidad])}. Revise el vínculo.</div>` : ''}
      ${o.cuadrilla_uid ? `<p>${o.miembros.map(m => `${h(rolDe(m))}: ${h(m.nombre)} ${m.confirmado_en ? '✓' : ''}`).join(' · ')}</p><p><a href="#/cuadrilla/${o.cuadrilla_uid}">Abrir grupo</a></p>`
-       : '<p class="nota">No hay grupo vinculado. Se vincula solo con el grupo del mismo día y tipo de equipo, o elija uno abajo.</p>'}
+       : '<p class="nota">No hay grupo vinculado. Se vincula solo con el grupo del mismo día y tipo de equipo (en Matabi, también de la misma modalidad), o elija uno abajo.</p>'}
      ${admin ? `<form class="filtro" id="f-vinc"><label class="crece">Vincular con
       <select id="cuadrilla"><option value="">Ninguno (volver a automático)</option>
-      ${cuadrillas.map(c => `<option value="${h(c.uid)}"${c.uid === o.cuadrilla_uid ? ' selected' : ''}>${fdate(c.fecha)} · ${h(tipos[c.tipo])} · ${c.n} personas</option>`).join('')}</select></label>
+      ${cuadrillas.map(c => `<option value="${h(c.uid)}"${c.uid === o.cuadrilla_uid ? ' selected' : ''}>${fdate(c.fecha)} · ${h(nombreTipo(tipos, c.tipo, c.modalidad))} · ${c.n} personas</option>`).join('')}</select></label>
       <button class="btn sec">Guardar vínculo</button></form>` : ''}
     </section>
     <div class="row izq"><a class="btn acc" target="_blank" href="imprimir.html?n=${o.numero}&doc=ambos">Imprimir orden y boleta</a>
@@ -134,7 +140,7 @@
     <div class="row izq">${usuario.rol === 'admin' ? '<a class="btn acc" href="#/cuadrilla-editar/nueva">Registrar grupo</a>' : ''}
      <form class="filtro" id="f-desde"><label>Desde<input type="date" id="desde" value="${h(r.desde)}"></label><button class="btn sec">Filtrar</button></form></div>
     <section class="card"><div class="tbl"><table class="stack"><thead><tr><th>Fecha</th><th>Tipo</th><th>Registró</th><th>Confirmadas</th><th>Órdenes vinculadas</th><th></th></tr></thead><tbody>
-    ${r.cuadrillas.map(c => `<tr><td>${fdate(c.fecha)}</td><td>${h(r.tipos[c.tipo])}</td><td>${h(c.creador)}</td><td><span class="pill ${c.f === c.n ? 'p-ok' : 'p-w'}">${c.f} de ${c.n}</span></td>
+    ${r.cuadrillas.map(c => `<tr><td>${fdate(c.fecha)}</td><td>${h(nombreTipo(r.tipos, c.tipo, c.modalidad))}</td><td>${h(c.creador)}</td><td><span class="pill ${c.f === c.n ? 'p-ok' : 'p-w'}">${c.f} de ${c.n}</span></td>
      <td>${c.ordenes.length ? h(c.ordenes.join(', ')) : '<span class="pill p-w">Sin orden</span>'}</td><td><a href="#/cuadrilla/${h(c.uid)}">Abrir</a></td></tr>`).join('') || '<tr><td colspan="6">No hay grupos en este periodo.</td></tr>'}
     </tbody></table></div></section>`);
     $('f-desde').onsubmit = e => { e.preventDefault(); ir('#/cuadrillas?desde=' + $('desde').value); };
@@ -147,7 +153,7 @@
     const firmas = ids.length ? (await api('firmas.ver', { ids })).firmas : {};
     pagina(`Grupo del ${fdate(c.fecha)}`, 'Confirmación de participantes', `
     <section class="card">
-     <p class="meta">${h(c.tipos[c.tipo])} · registró ${h(c.creador)} · ${h(c.creado_en)}${c.nota ? ' · ' + h(c.nota) : ''}</p>
+     <p class="meta">${h(nombreTipo(c.tipos, c.tipo, c.modalidad))} · registró ${h(c.creador)} · ${h(c.creado_en)}${c.nota ? ' · ' + h(c.nota) : ''}</p>
      <p class="meta">Órdenes vinculadas: ${c.ordenes.length ? c.ordenes.map(n => `<a href="#/orden/${n}">N° ${n}</a>`).join(', ') : 'ninguna todavía. Se vinculará sola al cargar la bitácora de ese día.'}</p>
      <div class="miembros">${c.miembros.map(m => `<div class="miembro">
        <div><b>${h(rolDe(m))}</b><div>${h(m.nombre)}</div></div>
@@ -177,7 +183,7 @@
   async function vCuadrillaEditar([, cuid]) {
     const nueva = cuid === 'nueva';
     const [det, per] = await Promise.all([nueva ? null : api('cuadrillas.detalle', { uid: cuid }), api('personal.listar')]);
-    const c = nueva ? { fecha: hoyLocal(), tipo: '', miembros: [], nota: '' } : det.cuadrilla;
+    const c = nueva ? { fecha: hoyLocal(), tipo: '', modalidad: '', miembros: [], nota: '' } : det.cuadrilla;
     const ps = per.personas.filter(p => p.activo), tipos = { motor: 'Bombas de motor / Maruyama', matabi: 'Mochilas Matabi', manual: 'Fertilización manual' };
     const cap = c.miembros.find(m => m.puesto === 'Caporal'), mez = c.miembros.find(m => m.puesto === 'Mezclador');
     const apl = c.miembros.filter(m => m.puesto === 'Aplicador');
@@ -185,10 +191,12 @@
       <label>Nombre<select name="persona">${opciones(ps, m.persona_id, 'Elegir…')}</select></label>
       <button type="button" class="icon quitar" aria-label="Quitar fila">×</button></div>`;
     pagina(nueva ? 'Registrar grupo' : 'Modificar grupo', 'Puestos, bombas y personas que aplican ese día.', `
-    <form class="card${c.tipo === 'manual' ? ' manual' : ''}" id="fc" novalidate>
+    <form class="card${c.tipo === 'manual' ? ' manual' : ''}${c.tipo === 'matabi' ? ' matabi' : ''}" id="fc" novalidate>
      <div class="fields"><label>Fecha de aplicación<input type="date" id="fecha" value="${h(c.fecha)}" max="${hoyLocal()}" required></label></div>
      <fieldset class="tipos"><legend>Tipo de equipo</legend>
       ${Object.entries(tipos).map(([k, t]) => `<label class="tipo"><input type="radio" name="tipo" value="${k}" ${c.tipo === k ? 'checked' : ''} required><span>${h(t)}</span></label>`).join('')}</fieldset>
+     <fieldset class="tipos solo-matabi"><legend>Modalidad (mochilas Matabi)</legend>
+      ${Object.entries(MODALIDADES).map(([k, t]) => `<label class="tipo"><input type="radio" name="modalidad" value="${k}" ${c.modalidad === k ? 'checked' : ''}><span>${h(t)}</span></label>`).join('')}</fieldset>
      <div class="fields"><label>Caporal<select id="caporal">${opciones(ps, cap && cap.persona_id, 'Elegir…')}</select></label>
       <label class="sin-manual">Mezclador<select id="mezclador">${opciones(ps, mez && mez.persona_id, 'Elegir…')}</select></label></div>
      <h3>Aplicadores</h3><p class="nota sin-manual">Escriba el número de bomba que usará cada persona.</p>
@@ -201,11 +209,12 @@
     const quitar = () => filas.querySelectorAll('.quitar').forEach(b => { b.onclick = () => { if (filas.children.length > 1) b.closest('.fila').remove(); }; });
     quitar();
     $('add').onclick = () => { filas.insertAdjacentHTML('beforeend', fila({})); quitar(); };
-    fc.querySelectorAll('[name=tipo]').forEach(r => { r.onchange = () => fc.classList.toggle('manual', r.value === 'manual' && r.checked); });
+    fc.querySelectorAll('[name=tipo]').forEach(r => { r.onchange = () => { if (!r.checked) return; fc.classList.toggle('manual', r.value === 'manual'); fc.classList.toggle('matabi', r.value === 'matabi'); }; });
     fc.onsubmit = e => {
       e.preventDefault();
       const tipo = (fc.querySelector('[name=tipo]:checked') || {}).value;
-      const datos = { uid: nueva ? uid() : c.uid, fecha: $('fecha').value, tipo, caporal: $('caporal').value, mezclador: tipo === 'manual' ? null : $('mezclador').value,
+      const modalidad = tipo === 'matabi' ? (fc.querySelector('[name=modalidad]:checked') || {}).value || '' : '';
+      const datos = { uid: nueva ? uid() : c.uid, fecha: $('fecha').value, tipo, modalidad, caporal: $('caporal').value, mezclador: tipo === 'manual' ? null : $('mezclador').value,
         nota: $('nota').value, aplicadores: [...filas.children].map(f => ({ bomba: f.querySelector('[name=bomba]').value, persona_id: f.querySelector('[name=persona]').value })) };
       enviar(fc.querySelector('.btn.acc'), async () => { const r = await api('cuadrillas.guardar', datos); aviso('ok', 'Grupo guardado.'); ir('#/cuadrilla/' + r.uid); });
     };

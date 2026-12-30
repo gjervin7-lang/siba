@@ -16,12 +16,13 @@ Funciona **sin costo** con herramientas que la empresa ya tiene:
 1. **El caporal registra el grupo una sola vez por la mañana** (usuario *Caporal*: solo ingresa datos, no modifica).
    Toca el tipo de equipo (*Bombas de motor / Maruyama*, *Mochilas Matabi* o *Fertilización manual*)
    y el grupo aparece **igual que la última vez**, con las mismas personas y bombas. Solo quita a quien faltó o cambia una bomba, y guarda.
+   En mochilas Matabi el caporal toca la modalidad: **Fumigación, Inyectada o Tronqueada** (cada una es un grupo aparte).
    En fertilización manual se omiten el mezclador y las bombas. El administrador también puede registrar o corregir un grupo.
 2. **Cada persona confirma con su PIN o su carné QR.** Esa confirmación vale para **todas las aplicaciones del día con ese equipo**:
    su firma registrada aparece en cada boleta. Si alguien no confirma, su espacio se imprime en blanco para firmar a mano.
 3. **La oficina carga la bitácora** (Excel con la hoja `BD_Bitacora` o con los mismos encabezados). El archivo se lee en la computadora;
    al servidor solo viajan los datos. Si no trae «No. Boleta», cada aplicación (misma fecha, pante y equipo) recibe su número.
-   Volver a subir el mismo archivo no duplica. Cada orden se vincula sola con el grupo del **mismo día y tipo de equipo**.
+   Volver a subir el mismo archivo no duplica. Cada orden se vincula sola con el grupo del **mismo día y tipo de equipo**; en Matabi también de la **misma modalidad**, que se lee de la columna *Trabajo* («Aplicación Inyectada», «Aplicación Tronqueada»; lo demás cuenta como fumigación).
 4. **Imprimir**: en «Órdenes» se marcan una o varias y se imprime la orden, la boleta de aplicadores o ambas (o «Guardar como PDF»).
 
 Roles: **Administrador** (todo), **Caporal** (solo la app de campo) y **Visor** (consulta órdenes y grupos, e imprime; no cambia nada).

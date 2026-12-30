@@ -173,7 +173,8 @@ var ESQUEMA = {
   Firmas: ['id:n', 'persona_id:n', 'archivo_id', 'principal:n', 'creado'],
   Pantes: ['codigo', 'area:n', 'empresa'],
   // Una fila por cuadrilla; los miembros (puesto, bomba, persona y su confirmación) van juntos en JSON
-  Cuadrillas: ['uid', 'fecha', 'tipo', 'nota', 'creado_por:n', 'creado_en', 'actualizado_en', 'miembros:j'],
+  // modalidad (solo mochilas Matabi): fumigacion, inyectada o tronqueada. Va al final para no mover columnas existentes.
+  Cuadrillas: ['uid', 'fecha', 'tipo', 'nota', 'creado_por:n', 'creado_en', 'actualizado_en', 'miembros:j', 'modalidad'],
   Ordenes: ['numero:n', 'fecha', 'pante', 'trabajo', 'bombas_texto', 'equipo', 'tipo', 'responsable', 'fin_hora', 'clima',
     'cuadrilla_uid', 'vinculo_manual:n', 'importado_en'],
   Items: ['numero:n', 'pos:n', 'tipo_insumo', 'insumo', 'ia', 'dosis:n', 'ud_dosis', 'toneles:n', 'total:n', 'ud_total',
@@ -181,7 +182,7 @@ var ESQUEMA = {
   Registro: ['en', 'usuario_id:n', 'accion', 'detalle']
 };
 
-var _cacheTablas = {};
+var _cacheTablas = {}, _encabezadoListo = {};
 
 function libro_() { return SpreadsheetApp.getActiveSpreadsheet(); }
 
@@ -197,7 +198,15 @@ function hoja_(nombre) {
     sh.getRange(1, 1, sh.getMaxRows(), cols.length).setNumberFormat('@');
     sh.getRange(1, 1, 1, cols.length).setValues([cols.map(function (c) { return c.k; })]).setFontWeight('bold');
     sh.setFrozenRows(1);
+  } else if (!_encabezadoListo[nombre]) {
+    // Columnas agregadas en una versión nueva: se escribe su encabezado en la hoja que ya existía
+    var cs = columnas_(nombre), ancho = Math.max(sh.getLastColumn(), 1);
+    if (ancho < cs.length) {
+      sh.getRange(1, ancho + 1, sh.getMaxRows(), cs.length - ancho).setNumberFormat('@');
+      sh.getRange(1, ancho + 1, 1, cs.length - ancho).setValues([cs.slice(ancho).map(function (c) { return c.k; })]).setFontWeight('bold');
+    }
   }
+  _encabezadoListo[nombre] = true;
   return sh;
 }
 
@@ -384,6 +393,17 @@ function registrar(usuario, accion, detalle) {
 
 var TIPOS = { motor: 'Bombas de motor / Maruyama', matabi: 'Mochilas Matabi', manual: 'Fertilización manual' };
 var PUESTOS = ['Caporal', 'Mezclador', 'Aplicador'];
+// Forma de aplicar con mochila Matabi. En la orden se reconoce por el texto de la columna Trabajo.
+var MODALIDADES = { fumigacion: 'Fumigación', inyectada: 'Inyectada', tronqueada: 'Tronqueada' };
+
+function modalidadDeTrabajo(trabajo) {
+  var t = String(trabajo || '').toLowerCase();
+  if (/inyect/.test(t)) return 'inyectada';
+  if (/tronque/.test(t)) return 'tronqueada';
+  return 'fumigacion';
+}
+// Clave para vincular: día + equipo, y en Matabi también la modalidad
+function claveVinculo_(fecha, tipo, modalidad) { return fecha + '|' + tipo + '|' + (tipo === 'matabi' ? (modalidad || '') : ''); }
 
 function tipoDeEquipo(equipo) {
   var e = String(equipo || '').toLowerCase();
@@ -399,6 +419,9 @@ function personasActivas_() { return leer('Personas').filter(function (p) { retu
 // Convierte lo que envía el formulario en la lista de miembros, validando todo
 function leerCuadrilla(d) {
   if (!TIPOS[d.tipo]) throw new Error('Elija el tipo de equipo.');
+  var modalidad = d.tipo === 'matabi' ? String(d.modalidad || '') : '';
+  if (modalidad && !MODALIDADES[modalidad]) throw new Error('Modalidad inválida.');
+  if (d.tipo === 'matabi' && !modalidad && d.exigirModalidad) throw new Error('Elija si fue fumigación, inyectada o tronqueada.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.fecha || '')) throw new Error('Fecha inválida.');
   if (d.fecha > hoy()) throw new Error('No se pueden registrar fechas futuras.');
   var activos = {};
@@ -423,20 +446,22 @@ function leerCuadrilla(d) {
   var bs = ms.filter(function (m) { return m.bomba; }).map(function (m) { return m.bomba; });
   if (unicos_(bs) !== bs.length) throw new Error('Hay un número de bomba repetido.');
   return {
-    fecha: d.fecha, tipo: d.tipo, nota: String(d.nota || '').slice(0, 200),
+    fecha: d.fecha, tipo: d.tipo, modalidad: modalidad, nota: String(d.nota || '').slice(0, 200),
     miembros: ms.map(function (m, i) { return { pos: i + 1, puesto: m.puesto, bomba: m.bomba, persona_id: m.persona_id, confirmado_en: null, firma_id: null, recibido_en: null, metodo: null }; })
   };
 }
 function unicos_(a) { var s = {}; a.forEach(function (x) { s[x] = 1; }); return Object.keys(s).length; }
 
-// Vincula órdenes sin cuadrilla con la cuadrilla del mismo día y tipo (si hay exactamente una)
+// Vincula órdenes sin grupo con el grupo del mismo día y equipo (y modalidad en Matabi), si hay exactamente uno.
+// Un grupo Matabi sin modalidad (registrado antes de este cambio) sirve solo si no hay otro con la modalidad exacta.
 function autoVincular() {
-  var porDia = {};
-  leer('Cuadrillas').forEach(function (c) { var k = c.fecha + '|' + c.tipo; (porDia[k] = porDia[k] || []).push(c.uid); });
+  var porClave = {};
+  leer('Cuadrillas').forEach(function (c) { var k = claveVinculo_(c.fecha, c.tipo, c.modalidad); (porClave[k] = porClave[k] || []).push(c.uid); });
   var n = 0;
   leer('Ordenes').forEach(function (o) {
     if (o.cuadrilla_uid || o.vinculo_manual || !o.tipo) return;
-    var cs = porDia[o.fecha + '|' + o.tipo];
+    var cs = porClave[claveVinculo_(o.fecha, o.tipo, modalidadDeTrabajo(o.trabajo))];
+    if (!cs && o.tipo === 'matabi') cs = porClave[claveVinculo_(o.fecha, o.tipo, '')];
     if (cs && cs.length === 1) { o.cuadrilla_uid = cs[0]; actualizar('Ordenes', o); n++; }
   });
   return n;
@@ -447,11 +472,11 @@ function datosCampo(u) {
   var cs = leer('Cuadrillas').filter(function (c) { return (u.rol === 'admin' || c.creado_por === u.id) && c.fecha >= desde; });
   cs.sort(function (a, b) { return a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0; });
   return {
-    usuario: publicoUsuario(u), hoy: hoy(), tipos: TIPOS,
+    usuario: publicoUsuario(u), hoy: hoy(), tipos: TIPOS, modalidades: MODALIDADES,
     personas: personasActivas_().map(function (p) { return { id: p.id, nombre: p.nombre, puesto: p.puesto, tp: !!p.pin_hash, qr: huellaQr(p.qr_token) }; })
       .sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); }),
     cuadrillas: cs.map(function (c) {
-      return { uid: c.uid, fecha: c.fecha, tipo: c.tipo, nota: c.nota,
+      return { uid: c.uid, fecha: c.fecha, tipo: c.tipo, modalidad: c.modalidad || '', nota: c.nota,
         miembros: c.miembros.map(function (m) { return { pos: m.pos, puesto: m.puesto, bomba: m.bomba, persona_id: m.persona_id, c: !!m.confirmado_en }; }) };
     })
   };
@@ -466,10 +491,10 @@ function sincronizarCampo(u, p) {
         if (!/^[\w-]{8,64}$/.test(String(op.uid))) throw new Error('Registro inválido.');
         // Ya recibida: el caporal no modifica cuadrillas, así que reenviar no cambia nada
         if (!buscar('Cuadrillas', 'uid', String(op.uid))) {
-          var d = leerCuadrilla({ fecha: op.fecha, tipo: op.equipo, nota: op.nota, caporal: op.caporal, mezclador: op.mezclador, aplicadores: op.aplicadores });
-          insertar('Cuadrillas', [{ uid: String(op.uid), fecha: d.fecha, tipo: d.tipo, nota: d.nota, creado_por: u.id, creado_en: ahora(), actualizado_en: ahora(), miembros: d.miembros }]);
+          var d = leerCuadrilla({ fecha: op.fecha, tipo: op.equipo, modalidad: op.modalidad, nota: op.nota, caporal: op.caporal, mezclador: op.mezclador, aplicadores: op.aplicadores });
+          insertar('Cuadrillas', [{ uid: String(op.uid), fecha: d.fecha, tipo: d.tipo, modalidad: d.modalidad, nota: d.nota, creado_por: u.id, creado_en: ahora(), actualizado_en: ahora(), miembros: d.miembros }]);
           autoVincular();
-          registrar(u, 'crear grupo (campo)', op.uid + ' ' + d.fecha + ' ' + d.tipo);
+          registrar(u, 'crear grupo (campo)', op.uid + ' ' + d.fecha + ' ' + d.tipo + (d.modalidad ? ' ' + d.modalidad : ''));
         }
         resultados.push({ id: op.id, ok: true });
       } else if (op.tipo === 'confirmar') {
@@ -527,7 +552,7 @@ function confirmar(u, c, pos, cred, en, extra) {
 // ---------- Cuadrillas en el tablero ----------
 function resumenCuadrilla_(c, usuarios, ordenesPorUid) {
   var n = c.miembros.length, f = c.miembros.filter(function (m) { return m.confirmado_en; }).length;
-  return { uid: c.uid, fecha: c.fecha, tipo: c.tipo, nota: c.nota, creador: usuarios[c.creado_por] || '', n: n, f: f, ordenes: ordenesPorUid[c.uid] || [] };
+  return { uid: c.uid, fecha: c.fecha, tipo: c.tipo, modalidad: c.modalidad || '', nota: c.nota, creador: usuarios[c.creado_por] || '', n: n, f: f, ordenes: ordenesPorUid[c.uid] || [] };
 }
 function mapaUsuarios_() { var m = {}; leer('Usuarios').forEach(function (x) { m[x.id] = x.nombre; }); return m; }
 function ordenesPorCuadrilla_() {
@@ -541,7 +566,7 @@ function listarCuadrillas(u, p) {
   var us = mapaUsuarios_(), os = ordenesPorCuadrilla_();
   var cs = leer('Cuadrillas').filter(function (c) { return c.fecha >= desde; })
     .sort(function (a, b) { return a.fecha < b.fecha ? 1 : a.fecha > b.fecha ? -1 : 0; });
-  return { desde: desde, tipos: TIPOS, cuadrillas: cs.map(function (c) { return resumenCuadrilla_(c, us, os); }) };
+  return { desde: desde, tipos: TIPOS, modalidades: MODALIDADES, cuadrillas: cs.map(function (c) { return resumenCuadrilla_(c, us, os); }) };
 }
 
 function nombresPersonas_() { var m = {}; leer('Personas').forEach(function (p) { m[p.id] = p; }); return m; }
@@ -558,7 +583,7 @@ function detalleCuadrilla(u, p) {
     return { pos: m.pos, puesto: m.puesto, bomba: m.bomba, persona_id: m.persona_id, nombre: per.nombre || '(persona eliminada)',
       confirmado_en: m.confirmado_en, metodo: m.metodo, firma_id: m.firma_id, tiene_pin: !!per.pin_hash, tiene_firma: !!conFirma[m.persona_id] };
   });
-  r.tipos = TIPOS;
+  r.tipos = TIPOS; r.modalidades = MODALIDADES;
   r.personas = u.rol === 'admin' ? personasActivas_().map(function (x) { return { id: x.id, nombre: x.nombre }; }) : [];
   return { cuadrilla: r };
 }
@@ -566,6 +591,7 @@ function detalleCuadrilla(u, p) {
 // El administrador crea o modifica una cuadrilla (sobrescribe por uid). Las confirmaciones se conservan
 // para quien sigue en el mismo puesto y bomba.
 function guardarCuadrillaAdmin(u, p) {
+  p.exigirModalidad = true;
   var d = leerCuadrilla(p), uid = String(p.uid || '') || Utilities.getUuid(), c = buscar('Cuadrillas', 'uid', uid);
   if (c) {
     var clave = function (m) { return m.puesto + '|' + (m.bomba || '') + '|' + m.persona_id; }, previas = {};
@@ -574,13 +600,13 @@ function guardarCuadrillaAdmin(u, p) {
       var x = previas[clave(m)];
       if (x) { m.confirmado_en = x.confirmado_en; m.firma_id = x.firma_id; m.recibido_en = x.recibido_en; m.metodo = x.metodo; }
     });
-    var cambioDia = c.fecha !== d.fecha || c.tipo !== d.tipo;
-    c.fecha = d.fecha; c.tipo = d.tipo; c.nota = d.nota; c.miembros = d.miembros; c.actualizado_en = ahora();
+    var cambioDia = c.fecha !== d.fecha || c.tipo !== d.tipo || (c.modalidad || '') !== d.modalidad;
+    c.fecha = d.fecha; c.tipo = d.tipo; c.modalidad = d.modalidad; c.nota = d.nota; c.miembros = d.miembros; c.actualizado_en = ahora();
     actualizar('Cuadrillas', c);
     if (cambioDia) leer('Ordenes').forEach(function (o) { if (o.cuadrilla_uid === uid && !o.vinculo_manual) { o.cuadrilla_uid = ''; actualizar('Ordenes', o); } });
     registrar(u, 'modificar grupo', uid);
   } else {
-    insertar('Cuadrillas', [{ uid: uid, fecha: d.fecha, tipo: d.tipo, nota: d.nota, creado_por: u.id, creado_en: ahora(), actualizado_en: ahora(), miembros: d.miembros }]);
+    insertar('Cuadrillas', [{ uid: uid, fecha: d.fecha, tipo: d.tipo, modalidad: d.modalidad, nota: d.nota, creado_por: u.id, creado_en: ahora(), actualizado_en: ahora(), miembros: d.miembros }]);
     registrar(u, 'crear grupo', uid);
   }
   autoVincular();
@@ -648,8 +674,11 @@ function ordenCompleta_(o, its) {
   var r = limpio_(o);
   r.items = (its[o.numero] || []).map(limpio_);
   r.area = areaDe_(o.pante);
+  r.modalidad = o.tipo === 'matabi' ? modalidadDeTrabajo(o.trabajo) : '';
   r.miembros = miembrosConNombre_(o.cuadrilla_uid);
   if (!r.miembros.length) r.cuadrilla_uid = '';
+  var c = o.cuadrilla_uid ? buscar('Cuadrillas', 'uid', o.cuadrilla_uid) : null;
+  r.grupo_modalidad = c ? (c.modalidad || '') : '';
   return r;
 }
 
@@ -659,8 +688,8 @@ function detalleOrden(u, p) {
   var r = ordenCompleta_(o, itemsPorNumero_()), d1 = sumarDias(o.fecha, -3), d2 = sumarDias(o.fecha, 3);
   var cercanas = leer('Cuadrillas').filter(function (c) { return c.fecha >= d1 && c.fecha <= d2; })
     .sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; })
-    .map(function (c) { return { uid: c.uid, fecha: c.fecha, tipo: c.tipo, n: c.miembros.length }; });
-  return { orden: r, cuadrillas: cercanas, tipos: TIPOS };
+    .map(function (c) { return { uid: c.uid, fecha: c.fecha, tipo: c.tipo, modalidad: c.modalidad || '', n: c.miembros.length }; });
+  return { orden: r, cuadrillas: cercanas, tipos: TIPOS, modalidades: MODALIDADES };
 }
 
 function vincularOrden(u, p) {

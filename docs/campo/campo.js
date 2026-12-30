@@ -16,7 +16,7 @@
   function cuadrillas() {
     const cs = (datos?.cuadrillas || []).map(c => ({ ...c, miembros: c.miembros.map(m => ({ ...m })) }));
     for (const op of miCola()) {
-      if (op.tipo === 'cuadrilla' && !cs.some(c => c.uid === op.uid)) cs.unshift({ uid: op.uid, fecha: op.fecha, tipo: op.equipo, pend: true, miembros: miembrosDe(op) });
+      if (op.tipo === 'cuadrilla' && !cs.some(c => c.uid === op.uid)) cs.unshift({ uid: op.uid, fecha: op.fecha, tipo: op.equipo, modalidad: op.modalidad || '', pend: true, miembros: miembrosDe(op) });
       if (op.tipo === 'confirmar') for (const x of [{ uid: op.uid, pos: op.pos }, ...(op.extra || [])]) {
         const m = cs.find(c => c.uid === x.uid)?.miembros.find(m => m.pos === x.pos);
         if (m && !m.c) m.c = 'pend';
@@ -111,6 +111,18 @@
     box.append(d);
   }
 
+  // Nombre del equipo con la modalidad en mochilas Matabi (p. ej. «Mochilas Matabi · Inyectada»)
+  const nombreTipo = (tipo, mod) => datos.tipos[tipo] + (mod && datos.modalidades?.[mod] ? ' · ' + datos.modalidades[mod] : '');
+  // Opciones de la pantalla de inicio: una por equipo y, en Matabi, una por modalidad (un toque, sin escribir)
+  function opcionesInicio() {
+    const r = [];
+    for (const k of Object.keys(datos.tipos)) {
+      if (k === 'matabi' && datos.modalidades) for (const m of Object.keys(datos.modalidades)) r.push([k, m]);
+      else r.push([k, '']);
+    }
+    return r;
+  }
+
   function inicio() {
     $('titulo').textContent = 'Grupos';
     const dia = $('dia'); if (!dia.value) dia.value = hoyLocal(); dia.max = hoyLocal();
@@ -118,17 +130,20 @@
     $('dia-nota').textContent = f === hoyLocal() ? 'Hoy. Toque el tipo de equipo.'
       : `Registrando un día anterior (${fdate(f)}). Si las personas confirman hoy, la boleta indicará la fecha real de la confirmación.`;
     const tipos = $('tipos'); tipos.innerHTML = '';
-    for (const [k, t] of Object.entries(datos.tipos)) {
-      const ya = cs.find(c => c.fecha === f && c.tipo === k);
-      const a = el('a', { href: '#', className: 'tipo-hoy' + (ya ? ' hecho' : '') }, el('b', { textContent: t }));
+    for (const [k, mod] of opcionesInicio()) {
+      const ya = cs.find(c => c.fecha === f && c.tipo === k && (c.modalidad || '') === mod);
+      const a = el('a', { href: '#', className: 'tipo-hoy' + (ya ? ' hecho' : '') }, el('b', { textContent: nombreTipo(k, mod) }));
       if (ya) {
         const n = ya.miembros.length, ok = ya.miembros.filter(m => m.c).length;
         a.append(el('span', { className: 'pill ' + (ok === n ? 'p-ok' : 'p-w'), textContent: `${ok} de ${n} confirmados` }));
         a.onclick = e => { e.preventDefault(); confirmarVista(ya.uid); };
       } else {
-        const base = cs.filter(c => c.tipo === k).find(c => c.fecha <= f) || cs.find(c => c.tipo === k);
+        // Precarga: último grupo de la misma modalidad; si no hay, el último del mismo equipo
+        const delTipo = cs.filter(c => c.tipo === k), mismos = delTipo.filter(c => (c.modalidad || '') === mod);
+        const elegir = l => l.find(c => c.fecha <= f) || l[0];
+        const base = elegir(mismos) || elegir(delTipo);
         a.append(el('span', { textContent: base ? `Igual que el ${fdate(base.fecha)} · ${base.miembros.length} personas` : 'Registrar por primera vez' }));
-        a.onclick = e => { e.preventDefault(); formulario(k, f, base); };
+        a.onclick = e => { e.preventDefault(); formulario(k, f, base, mod); };
       }
       tipos.append(a);
     }
@@ -137,7 +152,7 @@
     if (!lista.length) rec.append(el('p', { className: 'nota', textContent: 'Todavía no hay grupos registrados.' }));
     for (const c of lista) {
       const n = c.miembros.length, ok = c.miembros.filter(m => m.c).length, pend = c.pend || c.miembros.some(m => m.c === 'pend');
-      const fila = el('a', { href: '#', className: 'reciente' }, el('span', { textContent: `${fdate(c.fecha)} · ${datos.tipos[c.tipo]}` }),
+      const fila = el('a', { href: '#', className: 'reciente' }, el('span', { textContent: `${fdate(c.fecha)} · ${nombreTipo(c.tipo, c.modalidad)}` }),
         el('span', { className: 'pill ' + (pend ? 'p-w' : ok === n ? 'p-ok' : 'p-w'), textContent: pend ? 'Pendiente de enviar' : `${ok} de ${n}` }));
       fila.onclick = e => { e.preventDefault(); confirmarVista(c.uid); };
       rec.append(fila);
@@ -160,12 +175,12 @@
     q.onclick = () => { if ($('filas').children.length > 1) f.remove(); else { b.value = ''; s.value = ''; } };
     return f;
   }
-  function formulario(tipo, fecha, base) {
-    form = { tipo, fecha };
+  function formulario(tipo, fecha, base, modalidad = '') {
+    form = { tipo, fecha, modalidad };
     const activos = new Set(datos.personas.map(p => p.id));
     const ms = base ? base.miembros.filter(m => activos.has(m.persona_id)) : [];
     $('titulo').textContent = 'Registrar grupo';
-    $('form-meta').textContent = `${datos.tipos[tipo]} · ${fdate(fecha)}`;
+    $('form-meta').textContent = `${nombreTipo(tipo, modalidad)} · ${fdate(fecha)}`;
     $('precarga').hidden = !base; $('precarga').textContent = base ? `Precargado con el grupo del ${fdate(base.fecha)}. Quite a quien no vino y guarde.` : '';
     opciones($('caporal'), ms.find(m => m.puesto === 'Caporal')?.persona_id ?? datos.usuario.persona_id, 'Elegir…');
     opciones($('mezclador'), ms.find(m => m.puesto === 'Mezclador')?.persona_id, 'Elegir…');
@@ -190,7 +205,7 @@
     if (new Set(ids).size !== ids.length) return err('Una persona aparece dos veces.');
     const bs = aplicadores.map(a => a.bomba).filter(Boolean);
     if (new Set(bs).size !== bs.length) return err('Hay un número de bomba repetido.');
-    const op = encolar({ tipo: 'cuadrilla', uid: uid(), fecha: form.fecha, equipo: form.tipo, caporal, mezclador, aplicadores });
+    const op = encolar({ tipo: 'cuadrilla', uid: uid(), fecha: form.fecha, equipo: form.tipo, modalidad: form.modalidad || '', caporal, mezclador, aplicadores });
     sincronizar();
     confirmarVista(op.uid);
   };
@@ -214,7 +229,7 @@
     conf.actual = forzar || c.miembros.find(m => !m.c && !conf.saltados.has(m.pos) && persona(m.persona_id).tp) || null;
     conf.pin = ''; puntos(); $('aviso').textContent = '';
     $('turno').hidden = !conf.actual; $('fin').hidden = !!conf.actual;
-    $('subtitulo').textContent = `${datos.tipos[c.tipo]} · ${fdate(c.fecha)}. Pase el teléfono a cada persona para que escriba su PIN.`;
+    $('subtitulo').textContent = `${nombreTipo(c.tipo, c.modalidad)} · ${fdate(c.fecha)}. Pase el teléfono a cada persona para que escriba su PIN.`;
     conf.extra = conf.actual ? pendientesDe(conf.actual.persona_id, c) : [];
     $('extra').hidden = !conf.extra.length;
     $('extra').textContent = conf.extra.length ? 'También confirma: ' + conf.extra.map(x => `${fdate(x.fecha)} (${x.rol})`).join(', ') : '';

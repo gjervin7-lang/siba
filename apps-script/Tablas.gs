@@ -9,7 +9,8 @@ var ESQUEMA = {
   Firmas: ['id:n', 'persona_id:n', 'archivo_id', 'principal:n', 'creado'],
   Pantes: ['codigo', 'area:n', 'empresa'],
   // Una fila por cuadrilla; los miembros (puesto, bomba, persona y su confirmación) van juntos en JSON
-  Cuadrillas: ['uid', 'fecha', 'tipo', 'nota', 'creado_por:n', 'creado_en', 'actualizado_en', 'miembros:j'],
+  // modalidad (solo mochilas Matabi): fumigacion, inyectada o tronqueada. Va al final para no mover columnas existentes.
+  Cuadrillas: ['uid', 'fecha', 'tipo', 'nota', 'creado_por:n', 'creado_en', 'actualizado_en', 'miembros:j', 'modalidad'],
   Ordenes: ['numero:n', 'fecha', 'pante', 'trabajo', 'bombas_texto', 'equipo', 'tipo', 'responsable', 'fin_hora', 'clima',
     'cuadrilla_uid', 'vinculo_manual:n', 'importado_en'],
   Items: ['numero:n', 'pos:n', 'tipo_insumo', 'insumo', 'ia', 'dosis:n', 'ud_dosis', 'toneles:n', 'total:n', 'ud_total',
@@ -17,7 +18,7 @@ var ESQUEMA = {
   Registro: ['en', 'usuario_id:n', 'accion', 'detalle']
 };
 
-var _cacheTablas = {};
+var _cacheTablas = {}, _encabezadoListo = {};
 
 function libro_() { return SpreadsheetApp.getActiveSpreadsheet(); }
 
@@ -33,7 +34,15 @@ function hoja_(nombre) {
     sh.getRange(1, 1, sh.getMaxRows(), cols.length).setNumberFormat('@');
     sh.getRange(1, 1, 1, cols.length).setValues([cols.map(function (c) { return c.k; })]).setFontWeight('bold');
     sh.setFrozenRows(1);
+  } else if (!_encabezadoListo[nombre]) {
+    // Columnas agregadas en una versión nueva: se escribe su encabezado en la hoja que ya existía
+    var cs = columnas_(nombre), ancho = Math.max(sh.getLastColumn(), 1);
+    if (ancho < cs.length) {
+      sh.getRange(1, ancho + 1, sh.getMaxRows(), cs.length - ancho).setNumberFormat('@');
+      sh.getRange(1, ancho + 1, 1, cs.length - ancho).setValues([cs.slice(ancho).map(function (c) { return c.k; })]).setFontWeight('bold');
+    }
   }
+  _encabezadoListo[nombre] = true;
   return sh;
 }
 

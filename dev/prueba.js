@@ -79,6 +79,35 @@ prueba('bitácora: numera, vincula con la cuadrilla y no duplica al recargar', (
   assert.strictEqual(im.miembros.filter(m => m.confirmado_en).length, 2);
 });
 
+prueba('mochilas Matabi: inyectada y tronqueada el mismo día se vinculan cada una con su orden', () => {
+  const dia = g.ctx.sumarDias(hoy, -5), dia2 = g.ctx.sumarDias(hoy, -6);
+  // Hoja Cuadrillas de una versión anterior, sin la columna «modalidad»: el servidor agrega el encabezado
+  const hoja = g.estado.hojas.Cuadrillas;
+  hoja[0] = hoja[0].slice(0, 8); hoja.slice(1).forEach(f => { f.length = Math.min(f.length, 8); });
+  g.ctx.olvidarTablas(); g.ctx._encabezadoListo = {};
+  const mochila = (uid, fecha, modalidad, bombas) => ({ id: 'op-' + uid, tipo: 'cuadrilla', uid, fecha, equipo: 'matabi', modalidad, caporal: ids[0],
+    aplicadores: [{ bomba: bombas[0], persona_id: ids[2] }] });
+  let r = ok({ accion: 'campo.sincronizar', token: C, ops: [mochila('uid-iny-000001', dia, 'inyectada', ['11']), mochila('uid-tro-000001', dia, 'tronqueada', ['12']),
+    mochila('uid-viejo-0001', dia2, undefined, ['13'])] });
+  assert.ok(r.resultados.every(x => x.ok), JSON.stringify(r.resultados));
+  assert.strictEqual(g.estado.hojas.Cuadrillas[0][8], 'modalidad');
+  assert.strictEqual(r.datos.cuadrillas.find(c => c.uid === 'uid-tro-000001').modalidad, 'tronqueada');
+  assert.match(post({ accion: 'campo.sincronizar', token: C, ops: [mochila('uid-mal-000001', dia, 'otra', ['14'])] }).resultados[0].msg || '', /Modalidad/);
+  const orden = (fecha, pante, trabajo) => ({ numero: null, fecha, pante, trabajo, equipo: 'Bombas Matabi', items: [{ insumo: 'Producto B', dosis: 5, toneles: 1, total: 5 }] });
+  r = ok({ accion: 'ordenes.importar', token: A, ordenes: [orden(dia, '7', 'Aplicación Inyectada'), orden(dia, '8', 'Aplicación Tronqueada'), orden(dia, '9', 'Fumigación'),
+    orden(dia2, '7', 'Aplicación Inyectada')] });
+  const os = ok({ accion: 'ordenes.listar', token: A, desde: dia2, hasta: dia }).ordenes;
+  const de = p => os.find(o => o.pante === p && o.fecha === dia);
+  assert.strictEqual(de('7').cuadrilla_uid, 'uid-iny-000001');
+  assert.strictEqual(de('8').cuadrilla_uid, 'uid-tro-000001');
+  assert.strictEqual(de('9').cuadrilla_uid, '', 'fumigación sin grupo de fumigación queda sin vincular');
+  assert.strictEqual(os.find(o => o.fecha === dia2).cuadrilla_uid, 'uid-viejo-0001', 'grupo antiguo sin modalidad sigue sirviendo');
+  const det = ok({ accion: 'ordenes.detalle', token: A, numero: de('8').numero }).orden;
+  assert.deepStrictEqual([det.modalidad, det.grupo_modalidad], ['tronqueada', 'tronqueada']);
+  // Desde la oficina la modalidad es obligatoria en Matabi
+  assert.match(post({ accion: 'cuadrillas.guardar', token: A, fecha: dia, tipo: 'matabi', caporal: ids[0], aplicadores: [{ bomba: '20', persona_id: ids[3] }] }).error, /fumigación, inyectada o tronqueada/);
+});
+
 prueba('una carga grande pasa el límite de 1000 filas de una hoja nueva', () => {
   const muchas = Array.from({ length: 300 }, (_, i) => ({ numero: 1000 + i, fecha: ayer, pante: 'P' + i, equipo: 'Bombas Matabi',
     items: [1, 2, 3, 4].map(k => ({ insumo: 'Insumo ' + k })) }));

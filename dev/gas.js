@@ -39,6 +39,7 @@ function crear({ archivo, dirGs } = {}) {
     constructor(n) { this.n = n; }
     getName() { return this.n; }
     getMaxRows() { return estado.filas[this.n] || 1000; }
+    getLastColumn() { const d = estado.hojas[this.n]; let m = 0; d.forEach(f => { if (f) for (let j = f.length - 1; j >= m; j--) if (f[j] !== '') { m = j + 1; break; } }); return m; }
     getLastRow() { const d = estado.hojas[this.n]; for (let i = d.length - 1; i >= 0; i--) if (d[i] && d[i].some(x => x !== '')) return i + 1; return 0; }
     getRange(r, c, nr = 1, nc = 1) {
       if (r < 1 || nr < 1 || r + nr - 1 > this.getMaxRows()) throw new Error('The coordinates of the range are outside the dimensions of the sheet.');

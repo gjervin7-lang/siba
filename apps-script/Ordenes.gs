@@ -48,8 +48,11 @@ function ordenCompleta_(o, its) {
   var r = limpio_(o);
   r.items = (its[o.numero] || []).map(limpio_);
   r.area = areaDe_(o.pante);
+  r.modalidad = o.tipo === 'matabi' ? modalidadDeTrabajo(o.trabajo) : '';
   r.miembros = miembrosConNombre_(o.cuadrilla_uid);
   if (!r.miembros.length) r.cuadrilla_uid = '';
+  var c = o.cuadrilla_uid ? buscar('Cuadrillas', 'uid', o.cuadrilla_uid) : null;
+  r.grupo_modalidad = c ? (c.modalidad || '') : '';
   return r;
 }
 
@@ -59,8 +62,8 @@ function detalleOrden(u, p) {
   var r = ordenCompleta_(o, itemsPorNumero_()), d1 = sumarDias(o.fecha, -3), d2 = sumarDias(o.fecha, 3);
   var cercanas = leer('Cuadrillas').filter(function (c) { return c.fecha >= d1 && c.fecha <= d2; })
     .sort(function (a, b) { return a.fecha < b.fecha ? -1 : 1; })
-    .map(function (c) { return { uid: c.uid, fecha: c.fecha, tipo: c.tipo, n: c.miembros.length }; });
-  return { orden: r, cuadrillas: cercanas, tipos: TIPOS };
+    .map(function (c) { return { uid: c.uid, fecha: c.fecha, tipo: c.tipo, modalidad: c.modalidad || '', n: c.miembros.length }; });
+  return { orden: r, cuadrillas: cercanas, tipos: TIPOS, modalidades: MODALIDADES };
 }
 
 function vincularOrden(u, p) {
